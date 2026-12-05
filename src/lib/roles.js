@@ -87,6 +87,10 @@ export function dashboardsFor(roles) {
     const parts = [roles.studio && 'plan, create, schedule', mine.includes('social') && 'messages & comments', mine.includes('emails') && 'email inbox'].filter(Boolean);
     out.push({ to: roles.studio ? '/studio' : mine.includes('emails') ? '/studio/email' : '/studio/inbox', kind: 'studio', title: 'Content Studio', note: `Instagram & Facebook · ${parts.join(' · ')}` });
   }
+  // The social media strategist (no Studio seat): her own Instagram and TikTok dashboard.
+  if (!studioish && mine.includes('strategist')) {
+    out.push({ to: '/studio', kind: 'studio', title: 'Strategist dashboard', note: 'Instagram & TikTok · schedule posts · performance · batches for Nova' });
+  }
   if (roles.operator || roles.admin) out.push({ to: '/systems', kind: 'systems', title: 'Systems', note: 'P31 operations console' });
   else {
     // The Content creator's Systems rooms (Photo and Clip Studio) are reached from the Studio itself,

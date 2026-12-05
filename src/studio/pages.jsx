@@ -78,7 +78,7 @@ export const StudioOverview = () => {
   const slots = bestSlotsET(data?.bestTime?.slots || []);
   return (
     <>
-      <DashHead eyebrow="Content Studio" title="Your socials," accent="at a glance" lead="Both brands’ Instagram, Facebook and TikTok, with the last 30 days on Instagram and Facebook. Insights can lag up to 48 hours." actions={<button className="k-btn k-btn--ghost k-btn--sm" onClick={reload}><RefreshCw size={15} /> Refresh</button>} />
+      <DashHead eyebrow="Content Studio" title="Your socials," accent="at a glance" lead="Your accounts, with the last 30 days on each one. Insights can lag up to 48 hours." actions={<button className="k-btn k-btn--ghost k-btn--sm" onClick={reload}><RefreshCw size={15} /> Refresh</button>} />
       {error && <Problem error={error} onRetry={reload} />}
       <Notes notes={data?.notes} />
       {loading && !data && <p className="ds-muted">Loading your accounts…</p>}
@@ -126,6 +126,33 @@ export const StudioOverview = () => {
               </section>
             );
           })}
+          {(data.tiktok || []).map((t) => (
+            <section key={t.accountId} className="ds-section">
+              <h2><TikTok size={18} style={{ verticalAlign: '-3px' }} /> {at(t.username)} · 30 days <BrandBadge site={t.site} /></h2>
+              {t.read ? (
+                <>
+                  <div className="ds-grid ds-grid--4">
+                    <div className="ds-stat"><strong>{fmtNum(t.totals.views)}</strong><span><Eye size={12} /> Views</span></div>
+                    <div className="ds-stat"><strong>{fmtNum(t.totals.likes)}</strong><span><Heart size={12} /> Likes</span></div>
+                    <div className="ds-stat"><strong>{fmtNum(t.totals.comments)}</strong><span><MessageCircle size={12} /> Comments</span></div>
+                    <div className="ds-stat"><strong>{fmtNum(t.totals.shares)}</strong><span>Shares · {t.totals.posts} post{t.totals.posts === 1 ? '' : 's'}</span></div>
+                  </div>
+                  {t.posts.length > 0 && (
+                    <div className="ds-list" style={{ marginTop: 12 }}>
+                      <p className="ds-muted">Top posts by views</p>
+                      {t.posts.slice(0, 5).map((p, i) => (
+                        <div key={p.id || i} className="ds-row">
+                          <TikTok size={16} />
+                          <div><strong>{p.content || 'TikTok post'}</strong><small>{fmtNum(p.views)} views · {fmtNum(p.likes)} likes · {fmtNum(p.comments)} comments{p.publishedAt ? ` · ${new Date(p.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}</small></div>
+                          {p.url && <a className="k-link" href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Open on TikTok"><ExternalLink size={14} /></a>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : <p className="ds-muted">TikTok numbers couldn’t be read from Zernio just now. Try Refresh in a minute.</p>}
+            </section>
+          ))}
           <section className="ds-section">
             <h2><Clock size={18} style={{ verticalAlign: '-3px' }} /> Best times to post (Eastern)</h2>
             {slots.length ? (

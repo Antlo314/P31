@@ -256,8 +256,8 @@ const makeDb = () => ({
   collective_applications: [
     ['Jordan Ellis', 'Glow & Grace Skincare', 'Snellville, GA', 'new', ['Marketing', 'Networking', 'Faith/Obedience', 'Business Development'], ['P31 Marketplace virtual storefront'], 'Social Media', 0],
     ['Brianna Hughes', 'Rooted Ministries', 'Decatur, GA', 'new', ['Leadership', 'Public Speaking', 'Accountability'], ['Private Faith-Based Mentorship'], 'P31 Panelist', 1],
-    ['Kayla Simmons', null, 'Duluth, GA', 'reviewing', ['Personal Growth/Purpose', 'Healthy Lifestyle'], ['Healthy Lifestyle Coaching'], 'P31 Vendor', 3],
-    ['Nia Freeman', 'Freeman Events', 'Atlanta, GA', 'approved', ['Business Development', 'Marketing'], ['Marketing Strategy Coaching'], 'P31 Collective Member', 9],
+    ['Kayla Simmons', null, 'Duluth, GA', 'reviewing', ['Personal Growth/Purpose', 'Healthy Lifestyle'], ['Business Coaching'], 'P31 Vendor', 3],
+    ['Nia Freeman', 'Freeman Events', 'Atlanta, GA', 'approved', ['Business Development', 'Marketing'], ['Couples Private Mentorship'], 'P31 Collective Member', 9],
   ].map(([full_name, business_name, city_state, status, growth_areas, interests, heard_from, ago], i) => ({
     id: `ca-${i}`, full_name, business_name, email: `${full_name.split(' ')[0].toLowerCase()}@example.com`, phone: '(470) 555-01' + (40 + i), city_state,
     birthday: ['March 14', 'July 2', 'November 21', 'May 9'][i], socials: business_name ? '@' + business_name.toLowerCase().replace(/[^a-z]/g, '') : null,

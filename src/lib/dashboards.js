@@ -3,7 +3,7 @@
 //
 // Admins (site admins and Systems operators) always have every dashboard. Everyone else gets
 // exactly the ones an admin switches on for the email they sign in with (team_access.tools).
-import { Clapperboard, Megaphone, Mail, GraduationCap, Users, ClipboardList, CalendarDays, Receipt, Store, Film } from 'lucide-react';
+import { Clapperboard, Megaphone, Send, Mail, GraduationCap, Users, ClipboardList, CalendarDays, Receipt, Store, Film } from 'lucide-react';
 import { DAVINCI_ON } from './features';
 import { PROGRAM_SLUGS, programName } from './programs';
 
@@ -17,6 +17,11 @@ export const DASHBOARDS = [
     id: 'social', label: 'Social media manager', short: 'Social', site: 'both', Icon: Megaphone,
     blurb: 'Scheduled posts and history on every platform, the Instagram and Facebook messages and comments, and growth outreach.',
     opens: [{ to: '/studio/inbox', label: 'Messages & comments' }], systems: ['/systems/social', '/systems/growth'], tour: 'social',
+  },
+  {
+    id: 'strategist', label: 'Social media strategist', short: 'Strategist', site: 'both', Icon: Send,
+    blurb: 'Instagram and TikTok only: upload approved content, schedule posts, see how both perform, and send AI-drafted batches to Nova for approval. No messages, comments, Facebook or admin pages.',
+    opens: [{ to: '/studio', label: 'Strategist dashboard' }], systems: [], tour: 'studio',
   },
   {
     id: 'emails', label: 'Emails', short: 'Emails', site: 'both', Icon: Mail,
@@ -83,6 +88,7 @@ export const suggestDashboards = (roleTitle = '', email = '') => {
   const market = site !== 'collective';
   const collective = site !== 'market';
   if (/founder|ceo|owner/.test(r)) return ALL_DASHBOARD_IDS;
+  if (/strategist/.test(r)) return ['strategist'];
   if (/marketing|content|social/.test(r)) return ['studio', 'social'];
   if (/tech|support|troubleshoot/.test(r) && market) return ['shops', 'vendors', 'orders', 'davinci'];
   if (/assistant|secretary|admin/.test(r)) return [...(collective ? ['people', 'emails', 'classroom'] : []), ...(market ? ['vendors', 'events', 'orders', 'emails'] : [])];

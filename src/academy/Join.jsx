@@ -12,8 +12,10 @@ import './join.css';
 const HEARD = ['P31 Vendor', 'P31 Panelist', 'P31 Collective Member', 'Social Media'];
 const GROWTH = ['Business Development', 'Marketing', 'Networking', 'Leadership', 'Accountability', 'Faith/Obedience',
   'Personal Growth/Purpose', 'Healthy Lifestyle', 'Public Speaking'];
-const INTERESTS = ['Private Faith-Based Mentorship', 'Healthy Lifestyle Coaching', 'Marketing Strategy Coaching',
+const INTERESTS = ['Private Faith-Based Mentorship', 'Business Coaching', 'Couples Private Mentorship',
   'P31 Marketplace virtual storefront', 'Not right now'];
+// What the database accepted before storefront_v69 (used only if that migration hasn't run yet; see submit()).
+const OLD_INTERESTS = ['Private Faith-Based Mentorship', 'P31 Marketplace virtual storefront', 'Not right now'];
 const BENEFITS = [
   [CalendarHeart, 'Monthly in-person social meetups'],
   [BadgePercent, 'Vendor discounts for Proverbs 31 Marketplace events'],
@@ -86,14 +88,26 @@ const JoinForm = () => {
     e.preventDefault();
     setError('');
     if (!f.heard || (f.heard === 'Other' && !f.heard_other.trim())) return setError('Please tell us how you found our community.');
+    if (!f.inspiration.trim()) return setError('Please tell us what inspires you to join The P31 Collective.');
     if (!f.growth_areas.length) return setError('Choose up to 4 areas you hope to grow in.');
     if (!f.interests.length) return setError('Choose what you would be interested in (or “Not right now”).');
     if (!f.agreed) return setError('Please agree to the membership terms to apply.');
     setState('sending');
     const { heard, heard_other: other, ...rest } = f;
-    const { error: err } = await supabase.rpc('submit_collective_application', {
-      p: { ...rest, heard_from: heard === 'Other' ? `Other: ${other.trim()}` : heard, source: 'join page' },
-    });
+    // Until storefront_v69 runs, the database drops interest choices it doesn't know yet ("Business Coaching",
+    // "Couples Private Mentorship"), so they also ride along in the description; v69 stores them properly and
+    // takes that line back out.
+    const extra = f.interests.filter((i) => !OLD_INTERESTS.includes(i));
+    const p = {
+      ...rest,
+      heard_from: heard === 'Other' ? `Other: ${other.trim()}` : heard,
+      business_description: [rest.business_description.trim(), extra.length ? `Interested in: ${extra.join(', ')}` : ''].filter(Boolean).join('\n\n'),
+      source: 'join page',
+    };
+    let { error: err } = await supabase.rpc('submit_collective_application', { p });
+    if (err && /interested in/.test(err.message || '')) { // old database and only new choices picked
+      ({ error: err } = await supabase.rpc('submit_collective_application', { p: { ...p, interests: ['Not right now'] } }));
+    }
     if (err) {
       const friendly = /Please|Choose|getting a lot/.test(err.message);
       setError(friendly ? err.message : 'We couldn’t send your application just now. Please try again, or use the Google Form link below.');
@@ -131,7 +145,7 @@ const JoinForm = () => {
         <label className="k-field"><span>First and Last Name *</span>
           <input required autoComplete="name" value={f.full_name} onChange={set('full_name')} />
         </label>
-        <label className="k-field"><span>Name of your Business or Ministry</span>
+        <label className="k-field"><span>Name of your Business or Ministry (Optional)</span>
           <input autoComplete="organization" value={f.business_name} onChange={set('business_name')} />
         </label>
       </div>
@@ -165,11 +179,11 @@ const JoinForm = () => {
         {f.heard === 'Other' && <input className="jn-other" value={f.heard_other} onChange={set('heard_other')} placeholder="Tell us where" aria-label="Other: where you found us" />}
       </fieldset>
 
-      <label className="k-field"><span>Briefly describe your business.</span>
+      <label className="k-field"><span>Briefly describe your ministry/business. (Optional)</span>
         <textarea rows={3} value={f.business_description} onChange={set('business_description')} />
       </label>
-      <label className="k-field"><span>What inspired you to join the P31 Collective?</span>
-        <textarea rows={3} value={f.inspiration} onChange={set('inspiration')} />
+      <label className="k-field"><span>What inspires you to join The P31 Collective? *</span>
+        <textarea required rows={3} value={f.inspiration} onChange={set('inspiration')} />
       </label>
 
       <fieldset className="k-field jn-group">

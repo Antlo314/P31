@@ -209,9 +209,10 @@ const FLOWS: Flow[] = [
       'City & State': a.city_state,
       'Birthday (Month / Day)': a.birthday,
       'Social Media Handle(s)': a.socials || '',
-      'How did you find out about our community?': a.heard_from,
-      'Briefly describe your business.': a.business_description || '',
-      'What inspired you to join the P31 Collective?': a.inspiration || '',
+      // Short keys so they match both the old Google Form headings and Dec 2026's revised ones.
+      'find out about our community': a.heard_from,
+      'Briefly describe your': a.business_description || '',
+      'to join the P31 Collective': a.inspiration || '',
       'What area are you hoping to grow in most? (Select your top 4)': (a.growth_areas || []).join(', '),
       'Once you begin membership, which of the following would you be interested in:': (a.interests || []).join(', '),
       'Agreement': a.agreed ? 'Agreed' : '',

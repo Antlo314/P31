@@ -80,6 +80,8 @@ const Today = () => {
   const quick = [
     ...(roles.mentor || []).slice(0, 1).map((slug) => ({ to: `/academy/${slug}/teach/sessions`, Icon: Video, label: 'Go live' })),
     roles.studio && { to: '/studio/compose', Icon: Megaphone, label: 'New post' },
+    !roles.studio && hasTool(roles, 'strategist') && { to: '/studio/compose', Icon: Megaphone, label: 'New post' },
+    !roles.studio && hasTool(roles, 'strategist') && { to: '/studio/nova', Icon: Mail, label: 'Send Nova a batch' },
     DAVINCI_ON && hasTool(roles, 'davinci') && { to: '/systems/pro-edit', Icon: Scissors, label: 'Find clips', desktop: true },
     admin && { to: '/systems/campaigns', Icon: Mail, label: 'Email campaign' },
     admin && { to: '/systems/events', Icon: CalendarDays, label: 'Add a market date' },

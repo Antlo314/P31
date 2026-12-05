@@ -8,6 +8,10 @@
 import { supabase } from './supabase';
 
 export const SCRIPTS = [
+  { v: 69, file: 'storefront_v69_strategist_and_join.sql', title: 'Strategist login and revised join form',
+    what: 'The Social media strategist dashboard (Instagram and TikTok only, batches go to Nova), the revised Collective application choices, and daily Collective Instagram and Market TikTok posting. Then deploy studio-zernio, content-autopilot and join-notify.',
+    expect: 'interests_updated true · strategist_tool true · is_strategist_ready true · collective_daily true · nova_approves true · version_recorded true',
+    checks: [['rpc', 'is_strategist']] },
   { v: 68, file: 'storefront_v68_shop_reviews.sql', title: 'Shop reviews', what: 'Shoppers leave a review on a shop page; it shows after the shop owner approves it in her dashboard.',
     expect: 'source_ready true · submit_ready true · anon_can_submit true · version_recorded true',
     checks: [['column', 'testimonials', 'source'], ['rpc', 'submit_shop_review']] },

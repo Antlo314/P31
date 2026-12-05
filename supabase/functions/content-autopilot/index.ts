@@ -338,6 +338,8 @@ const captionsFor = (it: Row, brand: string | null = null) => {
 };
 
 // ── Drafting a batch ──
+const NOVA_APPROVER = 'marketing@p31market.com';
+
 // deno-lint-ignore no-explicit-any
 async function draft(db: any, source: string, force = false) {
   const { data: s } = await db.from('autopilot_settings').select('*').eq('id', 1).maybeSingle();
@@ -370,7 +372,9 @@ async function draft(db: any, source: string, force = false) {
   });
   const { error: e2 } = await db.from('autopilot_items').insert(rows);
   if (e2) { await db.from('autopilot_batches').delete().eq('id', batch.id); throw new Error(e2.message); }
-  await emailBatch(db, batch, rows, token, s.approvers, false);
+  // A batch the strategist asks for always goes to marketing@ too, where Nova approves it (Melanie, Dec 2026).
+  const approvers: string[] = source === 'strategist' ? [...new Set([...(s.approvers || []), NOVA_APPROVER])] : s.approvers;
+  await emailBatch(db, batch, rows, token, approvers, false);
   if (schedule) return { batch: batch.id, posts: rows.length, writer, first: batch.first_day, last: batch.last_day, notes: plan.notes || [] };
   return { batch: batch.id, posts: rows.length, writer, first: batch.first_day, last: batch.last_day };
 }
@@ -604,8 +608,11 @@ Deno.serve(async (req) => {
       // "Draft a batch now" from the Studio: Studio team only.
       const asUser = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: req.headers.get('Authorization') || '' } }, auth: { persistSession: false } });
       const { data: member } = await asUser.rpc('is_studio_member');
-      if (!member) return json({ error: 'Only the Studio team can draft a batch.' }, 403);
-      return json(await draft(db, 'studio', true));
+      if (member) return json(await draft(db, 'studio', true));
+      // The social media strategist (storefront_v69) may ask for a batch; Nova approves it from the email.
+      const { data: strategist, error: sErr } = await asUser.rpc('is_strategist');
+      if (!sErr && strategist === true) return json(await draft(db, 'strategist', true));
+      return json({ error: 'Only the Studio team can draft a batch.' }, 403);
     }
     if (b.action) return json(await review(db, req, b));
     // The schedule (or anyone): at most one drafting run every 12 hours.

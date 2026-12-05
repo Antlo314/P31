@@ -55,6 +55,22 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { zcall, zernioAccounts, zernioFor, siteFor, workspaceKeys, tiktokSettings, tiktokTrending, isExplicit, ZernioError, type Workspace, type Site, type ZAccount, type MusicTrack } from '../_shared/zernio.ts';
 
 const PLATFORMS = ['instagram', 'facebook', 'tiktok'];
+
+// The social media strategist's login (storefront_v69, team tool 'strategist'): Instagram and TikTok
+// only, and only the actions her dashboard needs. No messages, comments, Facebook or published-post edits.
+const STRATEGIST_PLATFORMS = ['instagram', 'tiktok'];
+const STRATEGIST_ACTIONS = new Set(['accounts', 'overview', 'posts', 'presign', 'create', 'get', 'update', 'retry', 'remove', 'audio', 'music', 'limit']);
+const forStrategist = <T extends { platform: string }>(b: any, list: T[]) => (b._strategist ? list.filter((a) => STRATEGIST_PLATFORMS.includes(a.platform)) : list);
+
+/** A strategist may change or delete a saved post only when every account on it is Instagram or TikTok. */
+async function strategistMayTouch(b: any, workspace: Workspace, post?: any) {
+  if (!b._strategist) return;
+  const full = post || (await zcall(workspace, `/posts/${encodeURIComponent(b.postId)}`));
+  const platforms = ((full.post || full).platforms || []).map((x: any) => x.platform);
+  if (platforms.some((x: string) => !STRATEGIST_PLATFORMS.includes(x))) {
+    throw new UserError('That post also goes to Facebook, so only the P31 team can change it.');
+  }
+}
 const LABEL: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
 const WORKSPACE: Record<Workspace, string> = { market: 'Marketplace', collective: 'Collective' };
 const cors = {
@@ -230,6 +246,9 @@ async function buildPosts(b: any, within?: Workspace, notes: string[] = []) {
   }
   const chosen = chosenAccounts(b, accounts, failed);
   if (!chosen.length) throw new UserError('Pick at least one account to post to.');
+  if (b._strategist && chosen.some((a) => !STRATEGIST_PLATFORMS.includes(a.platform))) {
+    throw new UserError('Your login posts to Instagram and TikTok only.');
+  }
   if (within) {
     const outside = chosen.filter((a) => a.workspace !== within);
     if (outside.length) {
@@ -346,11 +365,12 @@ async function handle(action: string, b: any) {
   switch (action) {
     case 'accounts': {
       const { accounts, failed } = await ourAccounts();
-      return { accounts: accounts.map(slimAccount), notes: failNotes(failed) };
+      return { accounts: forStrategist(b, accounts).map(slimAccount), notes: failNotes(failed) };
     }
 
     case 'overview': {
-      const { accounts, failed } = await ourAccounts();
+      const { accounts: all, failed } = await ourAccounts();
+      const accounts = forStrategist(b, all);
       const to = new Date();
       const from = new Date(Date.now() - 29 * 86400_000);
       const range = `fromDate=${day(from)}&toDate=${day(to)}`;
@@ -369,24 +389,43 @@ async function handle(action: string, b: any) {
       const fb = insights.find((i) => i.platform === 'facebook' && i.site === 'market');
       const bestFrom = accounts.find((a) => a.platform === 'instagram' && a.site === 'market')?.workspace || workspaceKeys()[0]?.workspace;
       const bestTime = bestFrom ? await quiet(zcall(bestFrom, '/analytics/best-time?platform=instagram')) : null;
+      // TikTok: the last 30 days of its posts, with views, likes, comments and shares, added up.
+      const tiktok = await Promise.all(accounts.filter((a) => a.platform === 'tiktok').map(async (a) => {
+        const out: any = await quiet(zcall(a.workspace, `/analytics?platform=tiktok&accountId=${encodeURIComponent(a.id)}&${range}`));
+        const posts = ((out && out.posts) || []).map((p: any) => ({
+          id: p._id || p.id || null, content: String(p.content || '').slice(0, 140), publishedAt: p.publishedAt || p.scheduledFor || null,
+          url: p.platformPostUrl || (p.platforms || []).find((x: any) => x.platform === 'tiktok')?.platformPostUrl || null,
+          thumbnail: p.thumbnailUrl || (p.mediaItems || [])[0]?.thumbnail || null,
+          views: p.analytics?.views ?? 0, likes: p.analytics?.likes ?? 0, comments: p.analytics?.comments ?? 0, shares: p.analytics?.shares ?? 0,
+        }));
+        const sum = (k: 'views' | 'likes' | 'comments' | 'shares') => posts.reduce((t: number, p: any) => t + (Number(p[k]) || 0), 0);
+        return {
+          accountId: a.id, username: a.username, site: a.site, workspace: a.workspace, read: !!out,
+          totals: { posts: posts.length, views: sum('views'), likes: sum('likes'), comments: sum('comments'), shares: sum('shares') },
+          posts: posts.sort((x: any, y: any) => y.views - x.views).slice(0, 10),
+        };
+      }));
       return {
-        accounts: accounts.map(slimAccount), insights,
+        accounts: accounts.map(slimAccount), insights, tiktok,
         igInsights: ig?.insights || null, igFollowers: ig?.followers || null, fbInsights: fb?.insights || null,
         bestTime, notes: failNotes(failed),
       };
     }
 
     case 'posts': {
-      const { accounts, failed } = await ourAccounts();
+      const { accounts: all, failed } = await ourAccounts();
+      const accounts = forStrategist(b, all);
       const byId = await accountMap();
       const read = await eachWorkspace(async (w) => {
         const [scheduled, recent] = await Promise.all([
           zcall(w, '/posts?status=scheduled&limit=100&sortBy=scheduled-asc'),
           zcall(w, '/posts?limit=30&sortBy=scheduled-desc'),
         ]);
+        // A strategist sees the posts that touch Instagram or TikTok.
+        const mine = (p: ReturnType<typeof slimPost>) => !b._strategist || p.platforms.some((x: any) => STRATEGIST_PLATFORMS.includes(x.platform));
         return {
-          scheduled: (scheduled.posts || []).map((p: any) => slimPost(p, w, byId)),
-          recent: (recent.posts || []).filter((p: any) => p.status !== 'scheduled').map((p: any) => slimPost(p, w, byId)),
+          scheduled: (scheduled.posts || []).map((p: any) => slimPost(p, w, byId)).filter(mine),
+          recent: (recent.posts || []).filter((p: any) => p.status !== 'scheduled').map((p: any) => slimPost(p, w, byId)).filter(mine),
         };
       });
       const published = await Promise.all(accounts.map((a) => quiet(zcall(a.workspace, `/accounts/${encodeURIComponent(a.id)}/posts?limit=12`))));
@@ -495,7 +534,8 @@ async function handle(action: string, b: any) {
 
     case 'update': {
       if (!b.postId) throw new UserError('Missing post.');
-      const { workspace } = await locate(String(b.postId), b.workspace);
+      const { workspace, post: found } = await locate(String(b.postId), b.workspace);
+      await strategistMayTouch(b, workspace, found);
       let patch: Record<string, unknown> = {};
       if (Array.isArray(b.accountIds) || Array.isArray(b.platforms)) {
         // The whole post from the editor: media, captions, accounts, first comment, time (or now).
@@ -516,7 +556,8 @@ async function handle(action: string, b: any) {
 
     case 'retry': {
       if (!b.postId) throw new UserError('Missing post.');
-      const { workspace } = await locate(String(b.postId), b.workspace);
+      const { workspace, post: found } = await locate(String(b.postId), b.workspace);
+      await strategistMayTouch(b, workspace, found);
       const out = await zcall(workspace, `/posts/${encodeURIComponent(b.postId)}/retry`, { method: 'POST', body: '{}' });
       return { post: slimPost(out.post || out, workspace, await accountMap()) };
     }
@@ -541,7 +582,8 @@ async function handle(action: string, b: any) {
 
     case 'remove': {
       if (!b.postId) throw new UserError('Missing post.');
-      const { workspace } = await locate(String(b.postId), b.workspace);
+      const { workspace, post: found } = await locate(String(b.postId), b.workspace);
+      await strategistMayTouch(b, workspace, found);
       await zcall(workspace, `/posts/${encodeURIComponent(b.postId)}`, { method: 'DELETE' });
       return { ok: true };
     }
@@ -640,12 +682,20 @@ Deno.serve(async (req) => {
   const { data: userData } = await asUser.auth.getUser();
   if (!userData?.user) return json({ error: 'Sign in to the Content Studio first.' }, 401);
   const { data: allowed, error: roleErr } = await asUser.rpc('is_studio_member');
-  if (roleErr || !allowed) return json({ error: 'This account doesn’t have a Content Studio seat.' }, 403);
+  // No Studio seat: a social media strategist (storefront_v69) gets her narrower set of actions.
+  let strategist = false;
+  if (roleErr || !allowed) {
+    const { data: isStrategist, error: sErr } = await asUser.rpc('is_strategist');
+    strategist = !sErr && isStrategist === true;
+    if (!strategist) return json({ error: 'This account doesn’t have a Content Studio seat.' }, 403);
+  }
 
   let body: any = {};
   try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
+  const action = String(body.action || '');
+  if (strategist && !STRATEGIST_ACTIONS.has(action)) return json({ error: 'Your strategist login can’t do that. Ask the P31 team.' }, 403);
   try {
-    return json(await handle(String(body.action || ''), { ...body, _user: userData.user.id }));
+    return json(await handle(action, { ...body, _user: userData.user.id, _strategist: strategist }));
   } catch (err) {
     if (err instanceof UserError) return json({ error: err.message }, 400);
     // Zernio's refusals were logged by zcall; the Studio shows Zernio's own words.

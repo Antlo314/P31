@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { LayoutDashboard, CalendarClock, PenSquare, MessagesSquare, MessageCircle, Clapperboard, Lock, Mail, CalendarRange, Wand2, Palette, ListVideo } from 'lucide-react';
+import { LayoutDashboard, CalendarClock, PenSquare, MessagesSquare, MessageCircle, Clapperboard, Lock, Mail, CalendarRange, Wand2, Palette, ListVideo, Send } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRoles } from '../lib/roles';
 import { dashboardsOf } from '../lib/dashboards';
@@ -10,6 +10,7 @@ import StudioEmail from './Email';
 import StudioPlanner from './Planner';
 import StudioFactory from './Factory';
 import StudioPlans from './Plans';
+import ForNova from './ForNova';
 // The Design studio carries its own fonts and music engine, so it loads only when opened.
 const StudioDesign = lazy(() => import('./design/Designer'));
 import { supabase } from '../lib/supabase';
@@ -31,16 +32,25 @@ const NAV = [
   { to: '/studio/inbox', label: 'Messages', Icon: MessagesSquare },
   { to: '/studio/comments', label: 'Comments', Icon: MessageCircle },
   { to: '/studio/create', label: 'Creative tools', Icon: Clapperboard },
+  { to: '/studio/nova', label: 'For Nova', Icon: Send },
 ];
-const PAGES = { '': StudioOverview, email: StudioEmail, planner: StudioPlanner, design: StudioDesign, autocreate: StudioFactory, calendar: StudioCalendar, compose: StudioCompose, plans: StudioPlans, inbox: StudioInbox, comments: StudioComments, create: StudioCreate };
+const PAGES = { '': StudioOverview, email: StudioEmail, planner: StudioPlanner, design: StudioDesign, autocreate: StudioFactory, calendar: StudioCalendar, compose: StudioCompose, plans: StudioPlans, inbox: StudioInbox, comments: StudioComments, create: StudioCreate, nova: ForNova };
 
 // Which Studio pages a person gets: the Content creator dashboard (and admins, Studio seats) open
-// everything; Social media manager opens the overview, messages and comments; Emails opens the inbox.
+// everything; Social media manager opens the overview, messages and comments; Emails opens the inbox;
+// Social media strategist opens the overview (Instagram and TikTok numbers), the calendar, Create post
+// and For Nova (studio-zernio limits her to Instagram and TikTok).
+const STRATEGIST_PAGES = ['/studio', '/studio/calendar', '/studio/compose', '/studio/nova'];
 const pagesFor = (roles) => {
   const mine = dashboardsOf(roles);
   const everything = roles.admin || roles.operator || mine.includes('studio') || (roles.studio && !mine.includes('social') && !mine.includes('emails'));
   if (everything) return NAV.map((n) => n.to);
-  return [...(mine.includes('social') ? ['/studio', '/studio/inbox', '/studio/comments'] : []), ...(mine.includes('emails') ? ['/studio/email'] : [])];
+  const list = [
+    ...(mine.includes('social') ? ['/studio', '/studio/inbox', '/studio/comments'] : []),
+    ...(mine.includes('strategist') ? STRATEGIST_PAGES : []),
+    ...(mine.includes('emails') ? ['/studio/email'] : []),
+  ];
+  return NAV.map((n) => n.to).filter((to) => list.includes(to));
 };
 
 // /studio — the Content Studio, connected to Zernio.
@@ -68,7 +78,7 @@ const StudioApp = () => {
         <div className="lg__card" style={{ textAlign: 'center', justifyItems: 'center' }}>
           <span className="lg__badge"><Lock size={22} /></span>
           <h1 className="k-h2 lg__title">Studio seats are <em>limited</em></h1>
-          <p className="lg__sub">Content Studio is for the marketing team and admins. If you should have access, ask an admin to switch on the Content creator, Social media manager or Emails dashboard in Systems → Team & dashboards for the email you sign in with.</p>
+          <p className="lg__sub">Content Studio is for the marketing team and admins. If you should have access, ask an admin to switch on the Content creator, Social media manager, Social media strategist or Emails dashboard in Systems → Team & dashboards for the email you sign in with.</p>
           <Link className="k-btn k-btn--ghost" to="/portal?choose">My dashboards</Link>
         </div>
       </div>
@@ -82,7 +92,7 @@ const StudioApp = () => {
       theme="dark"
       brand={{ to: home, mark: logo, title: 'Content Studio', subtitle: 'P31 Marketplace' }}
       nav={nav}
-      account={{ name: user?.user_metadata?.full_name || user?.email || (roles.preview ? 'Preview' : ''), role: roles.admin ? 'Admin' : full ? 'Studio seat' : 'Team' }}
+      account={{ name: user?.user_metadata?.full_name || user?.email || (roles.preview ? 'Preview' : ''), role: roles.admin ? 'Admin' : full ? 'Studio seat' : dashboardsOf(roles).includes('strategist') ? 'Social media strategist' : 'Team' }}
       onSignOut={signOut}
       tools={<TourButton id={full ? 'studio' : 'studio-email'} />}
       banner={roles.preview ? <div className="ds-banner">Layout preview (development only) — Zernio calls need a real Studio sign-in.</div> : null}
