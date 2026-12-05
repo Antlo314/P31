@@ -68,7 +68,7 @@ def logo():
         return Spacer(1, 0.95 * inch)
 
 def cover():
-    inner = [logo(), Spacer(1, 24), P('P31 MARKETPLACE &amp; THE P31 COLLECTIVE', 'covere'), Spacer(1, 8),
+    inner = [Spacer(1, 10), P('P31 MARKETPLACE &amp; THE P31 COLLECTIVE', 'covere'), Spacer(1, 8),
              Paragraph('Your strategist<br/>dashboard', S['coverh']), Spacer(1, 14),
              P('A quick guide for the social media and marketing strategist: signing in, uploading approved content, '
                'scheduling Instagram and TikTok posts, reading performance, and sending AI-drafted batches to Nova.', 'coverl'),
@@ -157,7 +157,7 @@ def on_page(c, doc):
     c.restoreState()
 
 doc = BaseDocTemplate(OUT, pagesize=letter, leftMargin=0.8 * inch, rightMargin=0.8 * inch, topMargin=0.7 * inch, bottomMargin=0.75 * inch,
-                      title='P31 strategist dashboard guide', author='P31')
+                      title='P31 strategist dashboard guide', author='P31', pageCompression=1)
 frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id='f', leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
 doc.addPageTemplates([PageTemplate(id='p', frames=[frame], onPage=on_page)])
 doc.build(story)
