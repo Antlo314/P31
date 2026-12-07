@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, CalendarClock, ArrowRight, ArrowUpRight, Sparkles, Gem, Users, Music4, Check, ArrowDown } from 'lucide-react';
+import { MapPin, ArrowRight, ArrowLeft, ArrowUpRight, Check, ArrowDown } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { fetchUpcomingEvents, formatEventDate, parseEventDate, showDate, showMonth, monthLabel, ticketLabel } from '../lib/events';
+import { fetchUpcomingEvents, parseEventDate, showDate, showMonth, monthLabel, ticketLabel } from '../lib/events';
 import { gsap, reducedMotion } from '../lib/motion';
 import { openJoin } from '../lib/join';
 import LazyVideo from '../components/LazyVideo';
@@ -30,13 +30,22 @@ import bentoCommunity from '../assets/web/p31_community_impact_editorial_1776544
 import partnerImg from '../assets/web/p31_partner_hero_editorial.webp';
 import Ornaments from '../components/Ornaments';
 import PodcastFeature from '../components/PodcastFeature';
+import { ITEMS, DESIGNS, TYPES, fromPrice, money } from '../../supabase/functions/_shared/merch-catalog.js';
 
 const CATEGORIES = ['Art', 'Wellness', 'Clothing', 'Food', 'Literature', 'Community', 'Services'];
-const PILLARS = [
-  { Icon: Gem, title: 'Artisan crafted', body: 'Elite, hand-selected curators representing the pinnacle of craftsmanship and true beauty.' },
-  { Icon: Users, title: 'Strategic networking', body: 'A community of visionary women cultivating powerful, faith-driven connections.' },
-  { Icon: Music4, title: 'Exclusive ambiance', body: 'A majestic, high-end atmosphere elevated by curated aesthetics and live music.' },
+const WAYS = [
+  { title: 'Shop', body: 'Handmade goods and P31 pieces, from women you can know by name.', cta: 'Shop the marketplace', to: '/shop' },
+  { title: 'Gather', body: 'Seasonal markets across Metro Atlanta, with live music and room to linger.', cta: 'See market dates', to: '/calendar' },
+  { title: 'Sell', body: 'A storefront of your own and a table at our markets, alongside women of faith.', cta: 'Become a curator', to: '/apply' },
 ];
+const WORLDS = [
+  { img: bentoJewelry, label: 'adornment', note: 'Jewelry and pieces made to be kept.', to: '/shop' },
+  { img: bentoCeramics, label: 'art & home', note: 'Ceramics, prints and things for the table.', to: '/shop?c=Art' },
+  { img: bentoSkincare, label: 'wellness', note: 'Skincare and rituals, made in small batches.', to: '/shop?c=Wellness' },
+  { img: bentoCandles, label: 'gifts', note: 'Candles and keepsakes worth wrapping.', to: '/shop' },
+  { img: bentoCommunity, label: 'community', note: 'The gatherings, and the women who come.', to: '/calendar' },
+];
+const PERKS = [['3 months free', 'Your own storefront on p31market.com'], ['10 listings', 'Products or services, with P31 marketing'], ['4 markets a year', 'A table at our seasonal markets']];
 const STATS = [['7', 'Curated categories'], ['4', 'Seasonal markets a year'], ['100%', 'Hand-selected curators'], ['1K+', 'Community members']];
 
 const monthShort = (iso) => parseEventDate(iso).toLocaleDateString('en-US', { month: 'short' });
@@ -48,8 +57,17 @@ const Home = () => {
   const [featured, setFeatured] = useState([]);
   const [news, setNews] = useState({ name: '', email: '', trap: '' });
   const [newsState, setNewsState] = useState('idle'); // idle | sending | done | error
+  const [products, setProducts] = useState([]);
+  const [shops, setShops] = useState({});
+  const [merchPhotos, setMerchPhotos] = useState({});
+  const [rail, setRail] = useState('merch');
   const heroRef = useRef(null);
-  const nextEvent = events[0];
+  const railRef = useRef(null);
+
+  const shopProducts = products.filter((p) => shops[p.curator_id]);
+  const merch = ITEMS.filter((i) => merchPhotos[i.id]).slice(0, 14);
+  const showMerch = merch.length > 0 && (rail === 'merch' || shopProducts.length === 0);
+  const slide = (dir) => railRef.current?.scrollBy({ left: dir * railRef.current.clientWidth * 0.8, behavior: 'smooth' });
 
   useEffect(() => {
     fetchUpcomingEvents().then((rows) => {
@@ -67,6 +85,14 @@ const Home = () => {
       .then(({ data }) => setCurators(data || []));
     // Featured this month (v53): the CEO pick and the shops on a Featured plan.
     supabase?.rpc('featured_shops').then(({ data }) => setFeatured(Array.isArray(data) ? data : []));
+    // The collection rail: P31 merch photos, plus curator pieces from published shops.
+    supabase?.from('curator_data').select('id, slug, business_name').eq('status', 'approved').eq('is_published', true)
+      .then(({ data }) => setShops(Object.fromEntries((data || []).map((r) => [r.id, r]))));
+    supabase?.from('products').select('id, curator_id, name, price, image_url, category').eq('is_active', true).not('image_url', 'is', null)
+      .order('created_at', { ascending: false }).limit(16)
+      .then(({ data }) => setProducts(data || []));
+    supabase?.from('merch_mockups').select('item, url, gallery')
+      .then(({ data }) => setMerchPhotos(Object.fromEntries((data || []).map((r) => [r.item, r.gallery?.[0] || r.url]))));
   }, []);
 
   // Hero: the film slowly pushes in and the copy lifts away as you scroll.
@@ -92,32 +118,41 @@ const Home = () => {
   };
 
   return (
-    <div className="h26">
+    <div className="h26 hx">
 
       {/* ── HERO ─────────────────────────────────────────────── */}
-      <section className="h26-hero k-dark" ref={heroRef}>
+      <section className="h26-hero hx-hero k-dark" ref={heroRef}>
         <LazyVideo src={heroVid} phoneSrc={heroPhoneVid} poster={heroPoster} className="h26-hero__media" eager />
         <div className="h26-hero__scrim" />
         <Ornaments />
-        <span className="k-hero__arch h26-hero__arch" aria-hidden="true" />
+        <span className="hx-frame" aria-hidden="true" />
 
-        <div className="h26-hero__inner">
-          <p className="k-eyebrow" data-intro="0.05">Proverbs 31 Marketplace</p>
-          <h1 className="k-display h26-hero__title" data-split="intro" data-delay="0.1">
+        <div className="h26-hero__inner hx-hero__inner">
+          <p className="k-eyebrow" data-intro="0.05">Proverbs 31 Marketplace · Atlanta</p>
+          <h1 className="k-display hx-hero__title" data-split="intro" data-delay="0.1">
             Where her gifts <em>make room.</em>
           </h1>
-          <p className="k-lede h26-hero__lead" data-intro="0.45">
-            A premium curated marketplace for women creatives, artisans and visionaries — online and at our seasonal markets.
-          </p>
-          <div className="k-actions h26-hero__ctas" data-intro="0.6">
-            <Link to="/apply" className="k-btn k-btn--gold k-btn--lg">
-              Become a curator <ArrowUpRight size={18} />
-            </Link>
-            <button type="button" className="k-btn k-btn--light k-btn--lg" onClick={openJoin}>Subscribe to our newsletter</button>
+          <div className="hx-hero__foot">
+            <div className="hx-hero__say">
+              <p className="k-lede h26-hero__lead" data-intro="0.45">
+                Handmade goods, seasonal markets, and the women of faith who make them. Every curator hand-selected.
+              </p>
+              <div className="k-actions h26-hero__ctas" data-intro="0.6">
+                <Link to="/shop" className="k-btn k-btn--gold k-btn--lg">
+                  Shop the marketplace <ArrowUpRight size={18} />
+                </Link>
+                <Link to="/apply" className="k-btn k-btn--light k-btn--lg">Become a curator</Link>
+              </div>
+            </div>
+            <a href="#edit" className="hx-seal" aria-label="Scroll to explore" data-intro="0.9">
+              <svg viewBox="0 0 200 200" aria-hidden="true">
+                <defs><path id="hx-seal-path" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0" /></defs>
+                <text><textPath href="#hx-seal-path" textLength="484">HAND-SELECTED ✦ FAITH-LED ✦ WOMEN-OWNED ✦ ATLANTA ✦ </textPath></text>
+              </svg>
+              <ArrowDown size={22} />
+            </a>
           </div>
         </div>
-
-        <a href="#story" className="h26-scroll" aria-label="Scroll to explore" data-intro="1"><ArrowDown size={16} /></a>
 
         <div className="h26-marquee" aria-hidden="true">
           <div className="h26-marquee__track">
@@ -126,8 +161,93 @@ const Home = () => {
         </div>
       </section>
 
+      {/* ── MANIFESTO ───────────────────────────────────────── */}
+      <section className="hx-manifesto" id="story">
+        <p className="k-eyebrow" data-reveal="fade">The marketplace</p>
+        <p className="hx-manifesto__line" data-scrub>
+          Part gallery, part gathering, part storefront. Built for the woman of influence, and for everyone who loves what she makes.
+        </p>
+        <div className="hx-ways" data-reveal-group>
+          {WAYS.map((w, i) => (
+            <Link to={w.to} className="hx-way" key={w.title}>
+              <span className="hx-way__num">0{i + 1}</span>
+              <h3>{w.title}</h3>
+              <p>{w.body}</p>
+              <span className="hx-way__go">{w.cta} <ArrowRight size={16} /></span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* ── THE EDIT: two film panels ───────────────────────── */}
+      <section className="hx-edit" id="edit">
+        <Link to="/directory" className="hx-panel" data-reveal="clip">
+          <LazyVideo src={curatorVid} poster={curatorPoster} className="h26-fill" />
+          <div className="hx-panel__copy">
+            <span className="hx-panel__tag">The curators</span>
+            <h2>Made by women <em>who build.</em></h2>
+            <p>Each one chosen for her craft, her story and her purpose.</p>
+            <span className="k-btn k-btn--light k-btn--sm">Meet the curators <ArrowRight size={16} /></span>
+          </div>
+        </Link>
+        <Link to="/merch" className="hx-panel hx-panel--drop" data-reveal="clip">
+          <LazyVideo src={productVid} poster={productPoster} className="h26-fill" />
+          <div className="hx-panel__copy">
+            <span className="hx-panel__tag">P31 merch</span>
+            <h2>Wear <em>the word.</em></h2>
+            <p>Proverbs 31 pieces, printed for you when you order.</p>
+            <span className="k-btn k-btn--gold k-btn--sm">Shop the collection <ArrowRight size={16} /></span>
+          </div>
+        </Link>
+      </section>
+
+      {/* ── THE COLLECTION: live rail (merch, and curator pieces when there are some) ── */}
+      {(merch.length > 0 || shopProducts.length > 0) && (
+        <section className="hx-rail">
+          <div className="hx-rail__head">
+            <div>
+              <p className="k-eyebrow" style={{ margin: '0 0 14px' }} data-reveal="fade">New in</p>
+              <h2 className="k-h2" data-split>The <em>collection</em></h2>
+            </div>
+            <div className="hx-rail__tools" data-reveal>
+              {merch.length > 0 && shopProducts.length > 0 && (
+                <div className="hx-tabs" role="tablist">
+                  <button type="button" role="tab" aria-selected={showMerch} className={showMerch ? 'is-on' : ''} onClick={() => setRail('merch')}>P31 merch</button>
+                  <button type="button" role="tab" aria-selected={!showMerch} className={!showMerch ? 'is-on' : ''} onClick={() => setRail('curators')}>From our curators</button>
+                </div>
+              )}
+              <button type="button" className="hx-arrow" aria-label="Scroll back" onClick={() => slide(-1)}><ArrowLeft size={18} /></button>
+              <button type="button" className="hx-arrow" aria-label="Scroll forward" onClick={() => slide(1)}><ArrowRight size={18} /></button>
+            </div>
+          </div>
+          <div className="hx-rail__track" ref={railRef}>
+            {showMerch
+              ? merch.map((i) => (
+                <Link key={i.id} to="/merch" className="hx-card">
+                  <div className="hx-card__img"><img src={merchPhotos[i.id]} alt="" loading="lazy" decoding="async" /></div>
+                  <small>{TYPES[i.type].label}</small>
+                  <strong>{DESIGNS[i.design].name}</strong>
+                  <span>from {money(fromPrice(i))}</span>
+                </Link>
+              ))
+              : shopProducts.map((p) => (
+                <Link key={p.id} to={`/${shops[p.curator_id]?.slug || p.curator_id}`} className="hx-card">
+                  <div className="hx-card__img"><img src={p.image_url} alt="" loading="lazy" decoding="async" /></div>
+                  <small>{shops[p.curator_id]?.business_name || p.category}</small>
+                  <strong>{p.name}</strong>
+                  <span>${Number(p.price).toFixed(2)}</span>
+                </Link>
+              ))}
+            <Link to={showMerch ? '/merch' : '/shop'} className="hx-card hx-card--more">
+              <span>See everything</span>
+              <ArrowUpRight size={28} />
+            </Link>
+          </div>
+        </section>
+      )}
+
       {/* ── SCRIPTURE ───────────────────────────────────────── */}
-      <section className="h26-scripture k-dark" id="story">
+      <section className="h26-scripture k-dark">
         <LazyVideo src={faithVid} poster={faithPoster} className="h26-scripture__media" />
         <div className="h26-scripture__scrim" />
         <figure className="k-quote k-center h26-scripture__body">
@@ -136,46 +256,23 @@ const Home = () => {
         </figure>
       </section>
 
-      {/* ── EXPERIENCE + STATS ──────────────────────────────── */}
-      <section className="k-section">
-        <div className="k-head k-head--row">
-          <div style={{ display: 'grid', gap: 16 }}>
-            <p className="k-eyebrow" style={{ margin: 0 }} data-reveal="fade">The Experience</p>
-            <h2 className="k-h2" data-split>Beyond a <em>marketplace</em></h2>
-          </div>
-          <p className="k-lede" data-reveal style={{ maxWidth: '42ch' }}>Part gallery, part gathering, part storefront — built for the woman of influence and the people who love what she makes.</p>
+      {/* ── SHOP BY WORLD: panels that open as you point ────── */}
+      <section className="hx-worlds" id="marketplace">
+        <div className="hx-worlds__head">
+          <p className="k-eyebrow" data-reveal="fade">Inside the marketplace</p>
+          <h2 className="k-h2" data-split>Many worlds, <em>one roof</em></h2>
         </div>
-        <div className="k-grid k-grid--3" data-reveal-group>
-          {PILLARS.map((p, i) => (
-            <article className={`k-card ${i === 1 ? 'k-card--night' : ''}`} key={p.title} data-tilt>
-              <span className="k-num">0{i + 1}</span>
-              <span className="k-icon"><p.Icon size={22} /></span>
-              <h3>{p.title}</h3>
-              <p>{p.body}</p>
-            </article>
+        <div className="hx-cats" data-reveal="up">
+          {WORLDS.map((t) => (
+            <Link key={t.label} to={t.to} className="hx-cat">
+              <img src={t.img} alt="" loading="lazy" decoding="async" />
+              <span className="hx-cat__word">{t.label}</span>
+              <span className="hx-cat__more">
+                <em>{t.note}</em>
+                <span className="k-btn k-btn--light k-btn--sm">Shop {t.label} <ArrowRight size={16} /></span>
+              </span>
+            </Link>
           ))}
-        </div>
-        <dl className="k-stats" style={{ marginTop: 'clamp(20px, 3vw, 36px)' }} data-reveal>
-          {STATS.map(([n, l]) => <div key={l}><dt data-count>{n}</dt><dd>{l}</dd></div>)}
-        </dl>
-      </section>
-
-      {/* ── FAR ABOVE RUBIES ──────────────────────────────────── */}
-      <section className="h26-gem k-dark">
-        <Ornaments variant="gem" />
-        <div className="h26-gem__inner">
-          <div className="h26-gem__copy">
-            <p className="k-eyebrow" data-reveal="fade">Proverbs 31:10</p>
-            <blockquote className="h26-gem__verse" data-scrub>“Who can find a virtuous woman? for her price is far above rubies.”</blockquote>
-            <p className="k-lede" data-reveal>
-              Every curator is chosen like a rare stone: for her craft, her story and her purpose. Bring your gift to a
-              stage that treats it as precious.
-            </p>
-            <div className="k-actions" data-reveal>
-              <Link to="/apply" className="k-btn k-btn--gold">Become a curator <ArrowUpRight size={18} /></Link>
-              <Link to="/shop" className="k-btn k-btn--light">Shop the collective</Link>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -189,86 +286,18 @@ const Home = () => {
             <p className="k-eyebrow" data-reveal="fade">Our mission</p>
             <h2 className="k-h2" data-split>A stage as excellent as <em>her work</em></h2>
             <p className="k-lede" data-reveal>
-              Proverbs 31 Marketplace is a global marketplace for creativity. We honor the modern woman of
-              influence with a premium platform to showcase her gifts — every curator hand-selected,
-              rooted in purposeful elegance, where faith and luxury converge.
+              Proverbs 31 Marketplace honors the modern woman of influence with a premium platform for her gifts.
+              Every curator is hand-selected, and every market is built with purposeful elegance.
             </p>
-            <ul className="h26-tags" data-reveal-group>
-              {CATEGORIES.map((c) => <li key={c}>{c}</li>)}
-            </ul>
             <FounderNote dark />
             <div className="k-actions" data-reveal>
-              <Link to="/apply" className="k-btn k-btn--gold">Become a curator <ArrowUpRight size={18} /></Link>
-              <Link to="/about" className="k-btn k-btn--light">Our story</Link>
+              <Link to="/about" className="k-btn k-btn--light">Our story <ArrowRight size={18} /></Link>
             </div>
           </div>
         </div>
-      </section>
-
-      {/* ── BENTO SHOWCASE ──────────────────────────────────── */}
-      <section className="k-section" id="marketplace">
-        <div className="k-head k-center">
-          <p className="k-eyebrow k-eyebrow--center" data-reveal="fade">Inside the collective</p>
-          <h2 className="k-h2" data-split>A marketplace, <em>composed</em></h2>
-          <p className="k-lede" data-reveal>Seven worlds of craftsmanship under one roof — each curator hand-selected, each piece a testament to gifted hands.</p>
-        </div>
-
-        <div className="h26-bento" data-reveal-group="scale">
-          <article className="h26-tile h26-tile--media h26-tile--tall">
-            <LazyVideo src={curatorVid} poster={curatorPoster} className="h26-fill" />
-            <div className="h26-tile__copy">
-              <span className="k-chip">Featured</span>
-              <h3>Curated by hand</h3>
-              <p>Every maker is vetted for craft, story and purpose.</p>
-            </div>
-          </article>
-          <article className="h26-tile h26-tile--media">
-            <img src={bentoJewelry} alt="Artisan jewelry" loading="lazy" decoding="async" />
-            <div className="h26-tile__copy"><span className="h26-tile__cat">Adornment</span></div>
-          </article>
-          <article className="h26-tile h26-tile--media">
-            <img src={bentoCeramics} alt="Handmade ceramics" loading="lazy" decoding="async" />
-            <div className="h26-tile__copy"><span className="h26-tile__cat">Home &amp; craft</span></div>
-          </article>
-          <article className="h26-tile h26-tile--gold">
-            <div className="h26-tile__copy">
-              <span className="h26-tile__big" data-count>7</span>
-              <span className="h26-tile__cat">Curated categories</span>
-            </div>
-          </article>
-          <article className="h26-tile h26-tile--media">
-            <img src={bentoCandles} alt="Botanical candles" loading="lazy" decoding="async" />
-            <div className="h26-tile__copy"><span className="h26-tile__cat">Wellness</span></div>
-          </article>
-          <article className="h26-tile h26-tile--night h26-tile--wide">
-            <div className="h26-tile__copy">
-              <Sparkles size={22} className="h26-gold" />
-              <p className="h26-tile__quote">Where faith, purpose and beauty converge.</p>
-            </div>
-          </article>
-          <article className="h26-tile h26-tile--media">
-            <LazyVideo src={productVid} poster={productPoster} className="h26-fill" />
-            <div className="h26-tile__copy"><span className="h26-tile__cat">The craft</span></div>
-          </article>
-          <Link to="/shop" className="h26-tile h26-tile--night h26-tile--link">
-            <div className="h26-tile__copy">
-              <h3>Shop the collective</h3>
-              <p>Every piece, every curator.</p>
-              <span className="k-link">Browse <ArrowRight size={16} /></span>
-            </div>
-          </Link>
-          <article className="h26-tile h26-tile--media h26-tile--wide">
-            <img src={bentoCommunity} alt="P31 community gathering" loading="lazy" decoding="async" />
-            <div className="h26-tile__copy">
-              <h3>More than commerce</h3>
-              <p>A movement of visionary women, gathering in person and online.</p>
-            </div>
-          </article>
-          <article className="h26-tile h26-tile--media">
-            <img src={bentoSkincare} alt="Artisan skincare" loading="lazy" decoding="async" />
-            <div className="h26-tile__copy"><span className="h26-tile__cat">Beauty</span></div>
-          </article>
-        </div>
+        <dl className="k-stats hx-stats" data-reveal>
+          {STATS.map(([n, l]) => <div key={l}><dt data-count>{n}</dt><dd>{l}</dd></div>)}
+        </dl>
       </section>
 
       {/* ── FEATURED THIS MONTH (CEO pick + Featured plans; hidden when empty) ── */}
@@ -308,7 +337,7 @@ const Home = () => {
           <div className="k-head k-head--row">
             <div style={{ display: 'grid', gap: 16 }}>
               <p className="k-eyebrow" style={{ margin: 0 }} data-reveal="fade">Meet the curators</p>
-              <h2 className="k-h2" data-split>Shop the <em>collective</em></h2>
+              <h2 className="k-h2" data-split>The women <em>behind it</em></h2>
             </div>
             <Link to="/directory" className="k-link" data-reveal>View all <ArrowRight size={16} /></Link>
           </div>
@@ -328,78 +357,92 @@ const Home = () => {
                 </div>
               </Link>
             ))}
+            <Link to="/apply" className="h26-curator hx-yours">
+              <span className="hx-yours__plus">+</span>
+              <h3>Your shop here</h3>
+              <p>Open a storefront, free for your first 3 months.</p>
+              <span className="k-link">Become a curator <ArrowRight size={16} /></span>
+            </Link>
           </div>
         </section>
       )}
 
       {/* ── MARKET DATES ────────────────────────────────────── */}
-      <section className="k-section k-section--night k-dark" id="dates">
-        <div className="k-head k-head--row">
-          <div style={{ display: 'grid', gap: 16 }}>
-            <p className="k-eyebrow" style={{ margin: 0 }} data-reveal="fade">Upcoming</p>
+      <section className="hx-dates k-dark" id="dates">
+        <div className="hx-dates__head">
+          <div>
+            <p className="k-eyebrow" style={{ margin: '0 0 14px' }} data-reveal="fade">In person</p>
             <h2 className="k-h2" data-split>Market <em>dates</em></h2>
           </div>
           <Link to="/calendar" className="k-link" data-reveal>All dates &amp; RSVP <ArrowRight size={16} /></Link>
         </div>
 
-        <div className="h26-dates__grid">
-          <div className="h26-dates__list" data-reveal-group>
-            {events.map((ev, i) => (
-              <article className="h26-date" key={ev.id}>
-                <div className="h26-date__cal">
-                  {showDate(ev) ? (
-                    <>
-                      <span className="h26-date__day">{parseEventDate(ev.event_date).getDate()}</span>
-                      <span className="h26-date__mon">{monthShort(ev.event_date)} ’{String(parseEventDate(ev.event_date).getFullYear()).slice(2)}</span>
-                    </>
-                  ) : (
-                    <>
-                      <CalendarClock size={24} className="h26-date__icon" />
-                      <span className="h26-date__mon">{showMonth(ev) ? monthShort(ev.event_date) : 'Soon'}</span>
-                    </>
-                  )}
-                </div>
-                <div className="h26-date__info">
-                  <h3>{ev.title}</h3>
-                  <p>{showDate(ev) ? ([ev.start_time, ev.venue].filter(Boolean).join(' · ') || 'Details coming soon') : showMonth(ev) ? `${monthLabel(ev)} · date coming soon` : 'Date coming soon'}</p>
-                </div>
-                {ev.rsvp_url ? (
-                  <a href={ev.rsvp_url} target="_blank" rel="noreferrer" className="k-btn k-btn--sm k-btn--gold">{ticketLabel(ev.rsvp_url)}</a>
-                ) : ev.rsvp_enabled !== false ? (
-                  <Link to="/calendar" className="k-btn k-btn--sm k-btn--light">RSVP</Link>
-                ) : i < 2 ? (
-                  <button type="button" onClick={openJoin} className="k-btn k-btn--sm k-btn--light">Notify me</button>
+        <div className="hx-dates__list" data-reveal-group>
+          {events.map((ev, i) => (
+            <article className={`hx-date ${i === 0 ? 'is-next' : ''}`} key={ev.id}>
+              <div className="hx-date__cal">
+                {showDate(ev) ? (
+                  <>
+                    <span className="hx-date__day">{String(parseEventDate(ev.event_date).getDate()).padStart(2, '0')}</span>
+                    <span className="hx-date__mon">{monthShort(ev.event_date)} ’{String(parseEventDate(ev.event_date).getFullYear()).slice(2)}</span>
+                  </>
                 ) : (
-                  <span className="k-chip k-chip--glass">Incoming</span>
+                  <>
+                    <span className="hx-date__day hx-date__day--soon">{showMonth(ev) ? monthShort(ev.event_date) : 'Soon'}</span>
+                    <span className="hx-date__mon">Date coming</span>
+                  </>
                 )}
-              </article>
-            ))}
-            {eventsLoaded && events.length === 0 && (
-              <article className="h26-date">
-                <div className="h26-date__info">
-                  <h3>New dates coming soon</h3>
-                  <p>Subscribe to our newsletter to hear first.</p>
-                </div>
-                <button type="button" onClick={openJoin} className="k-btn k-btn--sm k-btn--light">Notify me</button>
-              </article>
-            )}
-          </div>
+              </div>
+              <div className="hx-date__info">
+                {i === 0 && <span className="hx-date__flag">Up next</span>}
+                <h3>{ev.title}</h3>
+                <p>{showDate(ev) ? ([ev.start_time, ev.venue].filter(Boolean).join(' · ') || 'Details coming soon') : showMonth(ev) ? `${monthLabel(ev)} · date coming soon` : 'Date coming soon'}</p>
+                {i === 0 && ev.address && (
+                  <a className="hx-date__addr" href={`https://maps.google.com/?q=${encodeURIComponent(`${ev.venue || ''} ${ev.address}`)}`} target="_blank" rel="noreferrer">
+                    <MapPin size={14} /> {ev.address}
+                  </a>
+                )}
+              </div>
+              {ev.rsvp_url ? (
+                <a href={ev.rsvp_url} target="_blank" rel="noreferrer" className="k-btn k-btn--gold">{ticketLabel(ev.rsvp_url)} <ArrowUpRight size={18} /></a>
+              ) : ev.rsvp_enabled !== false ? (
+                <Link to="/calendar" className="k-btn k-btn--light">RSVP</Link>
+              ) : i < 2 ? (
+                <button type="button" onClick={openJoin} className="k-btn k-btn--light">Notify me</button>
+              ) : (
+                <span className="k-chip k-chip--glass">Incoming</span>
+              )}
+            </article>
+          ))}
+          {eventsLoaded && events.length === 0 && (
+            <article className="hx-date">
+              <div className="hx-date__info">
+                <h3>New dates coming soon</h3>
+                <p>Subscribe to our newsletter to hear first.</p>
+              </div>
+              <button type="button" onClick={openJoin} className="k-btn k-btn--light">Notify me</button>
+            </article>
+          )}
+        </div>
+      </section>
 
-          <aside className="h26-visit" data-reveal="right">
-            <span className="k-icon"><MapPin size={22} /></span>
-            <p className="k-eyebrow" style={{ margin: '18px 0 8px' }}>Where it happens</p>
-            <h3>{nextEvent?.venue || 'Venue to be announced'}</h3>
-            {(nextEvent?.address || nextEvent?.location) && <p className="h26-visit__addr">{nextEvent.address || nextEvent.location}</p>}
-            <p className="h26-visit__date">
-              {showDate(nextEvent) ? formatEventDate(nextEvent.event_date) : showMonth(nextEvent) ? `${monthLabel(nextEvent, { month: 'long', year: 'numeric' })} · date coming soon` : 'Date coming soon'}
-              {showDate(nextEvent) && nextEvent?.start_time ? ` · ${nextEvent.start_time}` : ''}
-            </p>
-            {nextEvent?.address && (
-              <a className="k-link" href={`https://maps.google.com/?q=${encodeURIComponent(`${nextEvent.venue || ''} ${nextEvent.address}`)}`} target="_blank" rel="noreferrer">
-                Directions <ArrowUpRight size={16} />
-              </a>
-            )}
-          </aside>
+      {/* ── FAR ABOVE RUBIES: the curator invitation ────────── */}
+      <section className="h26-gem hx-invite k-dark">
+        <Ornaments variant="gem" />
+        <div className="hx-invite__inner">
+          <p className="k-eyebrow k-eyebrow--center" data-reveal="fade">Proverbs 31:10</p>
+          <blockquote className="hx-invite__verse" data-scrub>“Who can find a virtuous woman? for her price is far above rubies.”</blockquote>
+          <p className="k-lede" data-reveal>
+            Every curator is chosen like a rare stone: for her craft, her story and her purpose. Bring your gift to a
+            stage that treats it as precious.
+          </p>
+          <ul className="hx-perks" data-reveal-group>
+            {PERKS.map(([big, small]) => <li key={big}><strong>{big}</strong><span>{small}</span></li>)}
+          </ul>
+          <div className="k-actions" data-reveal style={{ justifyContent: 'center' }}>
+            <Link to="/apply" className="k-btn k-btn--gold k-btn--lg">Become a curator <ArrowUpRight size={18} /></Link>
+            <Link to="/vendors" className="k-btn k-btn--light k-btn--lg">How it works</Link>
+          </div>
         </div>
       </section>
 
@@ -407,10 +450,10 @@ const Home = () => {
       <section className="k-section">
         <div className="k-split k-split--wide-left">
           <div className="k-head" style={{ marginBottom: 0 }}>
-            <p className="k-eyebrow" data-reveal="fade">Bespoke offerings</p>
+            <p className="k-eyebrow" data-reveal="fade">Partnerships</p>
             <h2 className="k-h2" data-split>Elevate your <em>presence</em></h2>
             <p className="k-lede" data-reveal>
-              Proverbs 31 Marketplace is more than an event — it is a movement. Partner with us, sponsor a
+              Proverbs 31 Marketplace is more than an event. It is a movement. Partner with us, sponsor a
               market, or work with our team on bespoke brand services.
             </p>
             <div className="k-actions" data-reveal>
