@@ -32,14 +32,14 @@ const NAV = [
   { to: '/studio/inbox', label: 'Messages', Icon: MessagesSquare },
   { to: '/studio/comments', label: 'Comments', Icon: MessageCircle },
   { to: '/studio/create', label: 'Creative tools', Icon: Clapperboard },
-  { to: '/studio/nova', label: 'For Nova', Icon: Send },
+  { to: '/studio/nova', label: 'AI batches', Icon: Send },
 ];
 const PAGES = { '': StudioOverview, email: StudioEmail, planner: StudioPlanner, design: StudioDesign, autocreate: StudioFactory, calendar: StudioCalendar, compose: StudioCompose, plans: StudioPlans, inbox: StudioInbox, comments: StudioComments, create: StudioCreate, nova: ForNova };
 
 // Which Studio pages a person gets: the Content creator dashboard (and admins, Studio seats) open
 // everything; Social media manager opens the overview, messages and comments; Emails opens the inbox;
 // Social media strategist opens the overview (Instagram and TikTok numbers), the calendar, Create post
-// and For Nova (studio-zernio limits her to Instagram and TikTok).
+// and AI batches (studio-zernio limits her to Instagram and TikTok).
 const STRATEGIST_PAGES = ['/studio', '/studio/calendar', '/studio/compose', '/studio/nova'];
 const pagesFor = (roles) => {
   const mine = dashboardsOf(roles);

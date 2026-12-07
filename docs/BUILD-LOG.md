@@ -2,6 +2,13 @@
 
 A running record of what has been built for Proverbs 31 Marketplace and The P31 Collective, written for the CEO's report. Newest first. Dates are 2026.
 
+## December 7 — Nova's dashboard, and pausing a team login
+
+- **Nova approves from her own dashboard.** Melanie gave Nova's login as marketing@p31market.com, the same mailbox the AI batches are emailed to, so the strategist and the approver are one person. Her "For Nova" page is now **AI batches**: it lists every batch waiting for approval with a **Review and approve** button that opens the review page while she is signed in (no email link needed), and still lets her ask for a new batch. On the review page she can change a caption or remove a post, then approve (schedules them all) or decline.
+- **Failed posts up front.** The Calendar now opens with a "didn't go out" box listing any failed post with its error, **Try again** and **Edit**.
+- **Pause a login (v70).** Systems → Team & dashboards has a **Pause** button on every team login. A paused login can still sign in but every dashboard is locked at once (the server checks it, not just the menu); **Resume** brings the same dashboards back. The trash can still removes a login for good. Site admins are managed in their own list.
+- **To finish (Anthony):** run `storefront_v70_team_pause_and_approvals.sql`, deploy `content-autopilot` (with `--no-verify-jwt`), then in Team & dashboards give marketing@p31market.com the Social media strategist dashboard and press Send invite.
+
 ## December 5 — A strategist login, the revised Collective application, and daily posting again
 
 - **Why posts stopped.** The Market's TikTok ran on a 28-video plan that ended November 24, and nothing was scheduled after it. The Collective's Instagram has no plan of its own; it posts only what the autopilot drafts and someone approves, so when batches go unapproved they expire and the account goes quiet.

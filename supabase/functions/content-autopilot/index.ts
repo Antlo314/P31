@@ -16,7 +16,7 @@
 //   good times, Market Instagram + Facebook). The planning itself is src/studio/factory/schedule.js.
 // Body: { source: 'cron' } | { action: 'draft' } (Studio team) |
 //       { action: 'get' | 'update' | 'presign' | 'schedule' | 'finish' | 'decline' | 'music', batch, token?, ... }
-//       (the review link's token, or a signed-in Studio team member)
+//       (the review link's token, a signed-in Studio team member, or the social media strategist, v70)
 //       music {brand?}: the brand's TikTok trending Commercial Music Library tracks (see studio-zernio
 //       `music`), for the review page to pick a track for each TikTok card.
 //       schedule {item, tiktokMusic?: {id}}: a branded post going to TikTok carries that track
@@ -500,6 +500,9 @@ async function authorize(db: any, req: Request, b: Row) {
   const asUser = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: req.headers.get('Authorization') || '' } }, auth: { persistSession: false } });
   const [{ data: member }, { data: user }] = await Promise.all([asUser.rpc('is_studio_member'), asUser.auth.getUser()]);
   if (member) return { batch, who: user?.user?.email || 'Studio team' };
+  // The social media strategist (storefront_v70) reviews and approves batches from her own dashboard.
+  const { data: strategist, error: sErr } = await asUser.rpc('is_strategist');
+  if (!sErr && strategist === true) return { batch, who: user?.user?.email || 'Social media strategist' };
   throw new UserError(b.token ? 'This review link has expired or been replaced; use the newest email, or sign in to the Studio.' : 'Sign in to the Studio, or open the link from the email.');
 }
 

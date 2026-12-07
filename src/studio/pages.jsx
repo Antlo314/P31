@@ -224,6 +224,8 @@ export const StudioCalendar = () => {
     try { await studio('remove', { postId: p.id, workspace: p.workspace }); reload(); } catch (err) { window.alert(err.message); }
   };
   const published = (data?.published || []).flatMap((a) => a.posts.map((p) => ({ ...p, platform: a.platform, accountId: a.accountId, username: a.username, site: a.site }))).sort((a, b) => new Date(b.createdTime) - new Date(a.createdTime));
+  // Posts that didn't go out, shown above the tabs so they get fixed (Try again, or Edit then Try again).
+  const failedPosts = (data?.recent || []).filter((p) => p.status === 'failed' || p.status === 'partial' || p.platforms.some((x) => x.status === 'failed'));
 
   return (
     <>
@@ -231,6 +233,24 @@ export const StudioCalendar = () => {
         actions={<Link to="/studio/compose" className="k-btn k-btn--gold"><Send size={16} /> New post</Link>} />
       {error && <Problem error={error} onRetry={reload} />}
       <Notes notes={data?.notes} />
+      {failedPosts.length > 0 && (
+        <section className="ds-section" role="alert">
+          <h2><RefreshCw size={18} style={{ verticalAlign: '-3px' }} /> {failedPosts.length} post{failedPosts.length === 1 ? '' : 's'} didn’t go out</h2>
+          <ul className="ds-list">{failedPosts.map((p) => (
+            <li key={p.id} className="ds-row">
+              <div>
+                <strong>{p.title || p.content.slice(0, 60)}</strong>
+                <small>{fmtET(p.publishedAt || p.scheduledFor)} · {p.platforms.map((x) => `${PLATFORM[x.platform]?.label || x.platform}: ${x.status}`).join(', ')}</small>
+                {p.platforms.some((x) => x.error) && <small style={{ color: '#ff9b9b' }}>{p.platforms.map((x) => x.error).filter(Boolean).join(' · ')}</small>}
+                <div className="k-actions">
+                  <button className="k-btn k-btn--sm k-btn--ghost" onClick={() => act(() => studio('retry', { postId: p.id, workspace: p.workspace }))}><RefreshCw size={14} /> Try again</button>
+                  <Link className="k-btn k-btn--sm k-btn--ghost" to={editLink(p)}><Pencil size={14} /> Edit</Link>
+                </div>
+              </div>
+            </li>
+          ))}</ul>
+        </section>
+      )}
       <div className="ds-tabs-inline" role="tablist">
         <button role="tab" aria-selected={tab === 'scheduled'} onClick={() => setTab('scheduled')}>Scheduled ({data?.scheduled?.length ?? '…'})</button>
         <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Published</button>

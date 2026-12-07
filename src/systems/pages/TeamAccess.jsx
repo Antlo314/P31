@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { KeyRound, Trash2, UserPlus, Copy, Check, ShieldCheck, User, Plus, Mail, Send, Search, LifeBuoy } from 'lucide-react';
+import { KeyRound, Trash2, UserPlus, Copy, Check, ShieldCheck, User, Plus, Mail, Send, Search, LifeBuoy, Pause, Play } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { TEAM, memberByEmail } from '../../lib/team';
 import { DASHBOARDS, DASH, siteOfEmail, suggestDashboards } from '../../lib/dashboards';
@@ -79,6 +79,19 @@ const TeamAccess = () => {
     load();
   };
   const toggle = (row, id) => save({ ...row, tools: row.tools.includes(id) ? row.tools.filter((t) => t !== id) : [...row.tools, id] });
+  // Pause (v70): her dashboards move to paused_tools, so every check sees none until Resume.
+  const pause = async (row, on) => {
+    setError(''); setMsg('');
+    const who = on ? (await supabase.auth.getUser()).data?.user?.email || null : null;
+    if (on && !window.confirm(`Pause ${row.email}? She can still sign in, but every dashboard is locked until you resume it.`)) return;
+    const patch = on
+      ? { tools: [], paused_tools: row.tools || [], paused_at: new Date().toISOString(), paused_by: who }
+      : { tools: row.paused_tools || [], paused_tools: null, paused_at: null, paused_by: null };
+    const { error: err } = await supabase.from('team_access').update(patch).eq('email', row.email);
+    if (err) setError(/paused_tools|column/i.test(err.message) ? 'Run storefront_v70_team_pause_and_approvals.sql in Supabase to pause logins here.' : err.message);
+    else setMsg(on ? `${row.email} is paused. Her dashboards come back when you press Resume.` : `${row.email} is active again.`);
+    load();
+  };
   const remove = async (row) => {
     if (!window.confirm(`Remove ${row.email}? She keeps her account, just not these dashboards.`)) return;
     await supabase.from('team_access').delete().eq('email', row.email);
@@ -171,7 +184,7 @@ const TeamAccess = () => {
       <header className="sys-page__head">
         <p className="sys-eyebrow">Team</p>
         <h1>Team &amp; dashboards</h1>
-        <p className="sys-muted">Each mailbox is its own login. Switch on the dashboards each login opens; access starts once that email is confirmed. Site admins (Melanie JC and whoever she adds) open everything.</p>
+        <p className="sys-muted">Each mailbox is its own login. Switch on the dashboards each login opens; access starts once that email is confirmed. Pause locks a login at once and Resume brings her dashboards back; the trash can removes the login. Site admins (Melanie JC and whoever she adds) open everything.</p>
       </header>
 
       {error && <p className="sys-alert" role="alert">{error}</p>}
@@ -221,18 +234,20 @@ const TeamAccess = () => {
                       const site = r.site || siteOfEmail(r.email);
                       const admin = adminEmails.has(r.email);
                       const sendState = sending[r.email] || {};
+                      const paused = !!r.paused_at;
                       return (
                         <div key={r.email} className="tm-login">
                           <div className="tm-login__top">
                             <strong>{r.email}</strong>
                             <span className="tm-chip-site">{SITES[site]?.label || 'Both sites'}</span>
                             {admin && <span className="tm-admin">Site admin</span>}
-                            <span className={`tm-login__state ${st?.confirmed ? 'is-on' : ''}`}>
-                              {!st ? '' : st.confirmed ? `Active${st.last_sign_in ? ` · signed in ${new Date(st.last_sign_in).toLocaleDateString()}` : ''}` : st.has_account ? 'Account made · email not confirmed yet' : 'No account yet'}
+                            <span className={`tm-login__state ${st?.confirmed && !paused ? 'is-on' : ''}`}>
+                              {paused ? `Paused ${new Date(r.paused_at).toLocaleDateString()}` : !st ? '' : st.confirmed ? `Active${st.last_sign_in ? ` · signed in ${new Date(st.last_sign_in).toLocaleDateString()}` : ''}` : st.has_account ? 'Account made · email not confirmed yet' : 'No account yet'}
                             </span>
                             <span className="tm-login__actions">
                               {st && !st.confirmed && <button type="button" className="sys-btn sys-btn--gold sys-btn--sm" disabled={sendState.busy} onClick={() => sendFor(r, 'sendInvite')}><Send size={14} /> {st.has_account ? 'Resend invite' : 'Send invite'}</button>}
                               {st?.has_account && <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" disabled={sendState.busy} onClick={() => sendFor(r, 'sendReset')}><KeyRound size={14} /> Send password reset</button>}
+                              {!admin && <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" onClick={() => pause(r, !paused)}>{paused ? <><Play size={14} /> Resume</> : <><Pause size={14} /> Pause</>}</button>}
                               <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" onClick={() => copy(r)}>{copied === r.email ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Sign-up steps</>}</button>
                               <button type="button" className="sys-icon-btn" onClick={() => remove(r)} aria-label={`Remove ${r.email}`}><Trash2 size={15} /></button>
                             </span>
@@ -242,7 +257,9 @@ const TeamAccess = () => {
                               {sendState.busy ? 'Sending…' : sendState.err || <><Check size={13} /> {sendState.ok}</>}
                             </p>
                           )}
-                          {admin ? <p className="sys-muted" style={{ margin: 0, fontSize: '0.82rem' }}>Every dashboard, as a site admin.</p> : (
+                          {admin ? <p className="sys-muted" style={{ margin: 0, fontSize: '0.82rem' }}>Every dashboard, as a site admin.</p> : paused ? (
+                            <p className="sys-muted" style={{ margin: 0, fontSize: '0.82rem' }}>Locked. Resume brings back: {(r.paused_tools || []).map((t) => DASH[t]?.label).filter(Boolean).join(', ') || 'no dashboards'}.</p>
+                          ) : (
                             <div className="sys-chips tm-chips" role="group" aria-label={`Dashboards for ${r.email}`} data-tour="team-dashboards">
                               {DASHBOARDS.map((d) => (
                                 <button key={d.id} type="button" className={`sys-chip ${r.tools.includes(d.id) ? 'is-on' : ''}`} aria-pressed={r.tools.includes(d.id)} onClick={() => toggle(r, d.id)} title={d.blurb}>
