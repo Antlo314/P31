@@ -8,10 +8,10 @@
 import { supabase } from './supabase';
 
 export const SCRIPTS = [
-  { v: 70, file: 'storefront_v70_team_pause_and_approvals.sql', title: 'Pause a team login, strategist approvals',
-    what: 'A Pause button on every login in Team & dashboards (her dashboards come back with Resume), and the social media strategist sees and approves AI batches from her own dashboard. Then deploy content-autopilot.',
-    expect: 'pause_ready true · strategist_reads_batches true · version_recorded true',
-    checks: [['column', 'team_access', 'paused_tools']] },
+  { v: 70, file: 'storefront_v70_team_logins.sql', title: 'Team logins: pause, approvals, handover',
+    what: 'Pause and Resume on every team login, team sign-ups wait for an admin to approve them, an admin can set a team login’s password and sign it out everywhere (to hand a shared login like marketing@ to the next person), and the social media strategist approves AI batches from her own dashboard. Then deploy content-autopilot and systems-admin.',
+    expect: 'pause_ready true · requests_ready true · request_rpc_ready true · end_sessions_ready true · strategist_reads_batches true · version_recorded true',
+    checks: [['column', 'team_access', 'paused_tools'], ['rpc', 'request_team_access']] },
   { v: 69, file: 'storefront_v69_strategist_and_join.sql', title: 'Strategist login and revised join form',
     what: 'The Social media strategist dashboard (Instagram and TikTok only, batches go to Nova), the revised Collective application choices, and daily Collective Instagram and Market TikTok posting. Then deploy studio-zernio, content-autopilot and join-notify.',
     expect: 'interests_updated true · strategist_tool true · is_strategist_ready true · collective_daily true · nova_approves true · version_recorded true',

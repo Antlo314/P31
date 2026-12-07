@@ -5,6 +5,10 @@
 //    them an invite or a password reset. Works for anyone: team, mentee, vendor.
 //    The link is emailed by the site itself (not Supabase's templates, whose Site URL may point
 //    elsewhere) and never sent back to the browser.
+// 3. Team logins (Systems → Team & dashboards, storefront_v70): a site admin sets a team login's
+//    password and who uses it now, or signs it out everywhere. This is how a shared role login
+//    (like marketing@ for the social media strategist) is handed to the next person.
+//    Only logins in team_access, and never a site admin or Systems operator.
 // Deploy: supabase functions deploy systems-admin
 import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supabase-js@2';
 import { sendEmail, emailConfigured, layout, esc } from '../_shared/email.ts';
@@ -103,6 +107,90 @@ Deno.serve(async (req) => {
       const { error } = await admin.auth.admin.updateUserById(userId, { password });
       if (error) return json({ error: error.message });
       return json({ ok: true });
+    }
+
+    if (action === 'teamPassword' || action === 'teamSignOut') {
+      const asUser = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+        global: { headers: { Authorization: authHeader } },
+        auth: { persistSession: false },
+      });
+      const { data: isAdmin } = await asUser.rpc('is_academy_admin');
+      if (!isAdmin) return json({ error: 'Only a site admin can do that.' }, 403);
+
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!EMAIL_OK.test(email)) return json({ error: 'Enter the full email address, like name@example.com.' });
+      const { data: row } = await admin.from('team_access').select('email, full_name').eq('email', email).maybeSingle();
+      if (!row) return json({ error: 'That email isn’t a team login yet. Add it in Team & dashboards first.' });
+      const { data: siteAdmin } = await admin.from('site_admins').select('email').eq('email', email).maybeSingle();
+      if (siteAdmin) return json({ error: 'That login is a site admin. Its password can only be changed by its owner.' });
+
+      let user = await findUser(admin, email);
+      if (user) {
+        const { data: op } = await admin.from('system_operators').select('user_id').eq('user_id', user.id).maybeSingle();
+        if (op) return json({ error: 'That login is on the Systems team. Its password is changed in Systems → Settings.' });
+      }
+
+      const name = String(body.name || '').trim().slice(0, 120);
+      const changes: Record<string, unknown> = {};
+      let created = false;
+
+      if (action === 'teamPassword') {
+        const password = body.password;
+        if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
+          return json({ error: `Use at least ${MIN_PASSWORD} characters.` });
+        }
+        if (!user) {
+          // A ready-to-use login: the admin gives the person the password in their setup email.
+          const { data, error } = await admin.auth.admin.createUser({
+            email,
+            password,
+            email_confirm: true,
+            user_metadata: name ? { full_name: name } : {},
+          });
+          if (error || !data.user) return json({ error: error?.message || 'Couldn’t create the login.' });
+          user = data.user;
+          created = true;
+        } else {
+          const update: Record<string, unknown> = { password };
+          if (name) update.user_metadata = { ...(user.user_metadata || {}), full_name: name };
+          // Setting a password for someone also confirms the email, so the login works at once.
+          if (!user.email_confirmed_at) update.email_confirm = true;
+          const { error } = await admin.auth.admin.updateUserById(user.id, update);
+          if (error) return json({ error: error.message });
+        }
+        if (name && name !== row.full_name) {
+          await admin.from('team_access').update({ full_name: name }).eq('email', email);
+          changes.used_by = [row.full_name || null, name];
+        }
+        changes.password = [null, created ? 'set, new login' : 'changed'];
+      } else if (!user) {
+        return json({ error: 'There is no login with that email yet, so nobody is signed in.' });
+      }
+
+      // Whoever was using the login before is signed out on every device.
+      let signedOut = !created;
+      if (!created && user) {
+        const { error: endErr } = await admin.rpc('team_end_sessions', { p_user: user.id });
+        if (endErr) {
+          signedOut = false;
+          if (action === 'teamSignOut') return json({ error: 'Run storefront_v70_team_logins.sql first, then try again.' });
+        }
+      }
+      changes.signed_out = [null, signedOut ? 'everywhere' : 'not yet'];
+
+      try {
+        await admin.from('admin_activity').insert({
+          actor_id: caller.id,
+          actor_email: caller.email || null,
+          actor_name: (caller.user_metadata?.full_name as string) || null,
+          area: 'team_access',
+          action: action === 'teamPassword' ? 'team password' : 'team sign out',
+          target_label: email,
+          changes,
+        });
+      } catch { /* no activity log yet */ }
+
+      return json({ ok: true, created, signedOut });
     }
 
     if (action === 'lookup' || action === 'sendInvite' || action === 'sendReset') {

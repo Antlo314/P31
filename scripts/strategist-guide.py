@@ -1,4 +1,5 @@
-"""Writes docs/P31-Strategist-Guide.pdf, the social media strategist's quick guide.
+"""Writes docs/P31-Social-Media-Strategist-Guide.pdf, the guide for the Social Media Strategist / Content Creator
+   (the shared marketing@p31market.com login; Melanie JC asked for this title on Dec 7 2026).
    python3 scripts/strategist-guide.py   (needs reportlab and Pillow)"""
 import os
 from io import BytesIO
@@ -11,7 +12,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
                                 PageBreak, KeepTogether, Image as RLImage)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-OUT = os.path.join(ROOT, 'docs', 'P31-Strategist-Guide.pdf')
+OUT = os.path.join(ROOT, 'docs', 'P31-Social-Media-Strategist-Guide.pdf')
 PLUM, PLUM3, GOLD, GOLD2, THISTLE3, LINE, INK2, DIM = (colors.HexColor(c) for c in
     ('#3A1C36', '#21101E', '#D9A93A', '#F2CE4D', '#F8F3FA', '#E3D0EA', '#4E3A4B', '#74657A'))
 
@@ -25,7 +26,7 @@ S = {
   'cell': ParagraphStyle('cell', fontName='Helvetica', fontSize=9, leading=12.5),
   'cellb': ParagraphStyle('cellb', fontName='Helvetica-Bold', fontSize=9, leading=12.5, textColor=PLUM),
   'step': ParagraphStyle('step', fontName='Helvetica', fontSize=10, leading=14.5, leftIndent=16, bulletIndent=0, spaceAfter=3),
-  'coverh': ParagraphStyle('coverh', fontName='Times-Roman', fontSize=34, leading=38, textColor=colors.white),
+  'coverh': ParagraphStyle('coverh', fontName='Times-Roman', fontSize=32, leading=37, textColor=colors.white),
   'coverl': ParagraphStyle('coverl', fontName='Helvetica', fontSize=12.5, leading=18, textColor=colors.HexColor('#EDE3F1')),
   'covere': ParagraphStyle('covere', fontName='Helvetica-Bold', fontSize=8.5, leading=11, textColor=GOLD2),
 }
@@ -69,12 +70,12 @@ def logo():
 
 def cover():
     inner = [Spacer(1, 10), P('P31 MARKETPLACE &amp; THE P31 COLLECTIVE', 'covere'), Spacer(1, 8),
-             Paragraph('Your strategist<br/>dashboard', S['coverh']), Spacer(1, 14),
-             P('A quick guide for the social media and marketing strategist: signing in, uploading approved content, '
-               'scheduling Instagram and TikTok posts, reading performance, and sending AI-drafted batches to Nova.', 'coverl'),
-             Spacer(1, 3.0 * inch),
-             Table([[[P('WHERE', 'covere'), P('thep31collective.org/portal', 'coverl')], [P('WHAT IT COVERS', 'covere'), P('Instagram and TikTok, both brands', 'coverl')]],
-                    [[P('APPROVALS', 'covere'), P('Nova, at marketing@p31market.com', 'coverl')], [P('UPDATED', 'covere'), P('December 2026', 'coverl')]]],
+             Paragraph('Social Media Strategist /<br/>Content Creator', S['coverh']), Spacer(1, 14),
+             P('Your guide to the P31 strategist dashboard: signing in, uploading approved content, scheduling Instagram '
+               'and TikTok posts, approving AI-drafted batches, fixing posts that didn’t go out, and reading performance.', 'coverl'),
+             Spacer(1, 2.7 * inch),
+             Table([[[P('SIGN IN AT', 'covere'), P('thep31collective.org/portal', 'coverl')], [P('YOUR LOGIN', 'covere'), P('marketing@p31market.com', 'coverl')]],
+                    [[P('WHAT IT COVERS', 'covere'), P('Instagram and TikTok, both brands', 'coverl')], [P('UPDATED', 'covere'), P('December 2026', 'coverl')]]],
                    colWidths=[3.1 * inch, 3.1 * inch], style=[('LEFTPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 10)])]
     t = Table([[inner]], colWidths=[6.9 * inch], rowHeights=[9.0 * inch])
     t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), PLUM3), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
@@ -84,17 +85,21 @@ def cover():
 
 story = cover()
 
-story += [part('1 · Getting in', 'Sign in and set your password',
-               'Your login is your own email address. P31 never sends a password by email; you choose it yourself.')]
+story += [part('1 · Getting in', 'Sign in with the team login',
+               'The Social Media Strategist / Content Creator signs in with the role’s own email, marketing@p31market.com. '
+               'The login belongs to the role, so it stays the same when the person in the role changes.')]
 story += steps([
-    'Open the invite email from P31 and tap its link to confirm your email and choose a password. '
-    'No invite? Go to <b>thep31collective.org/portal</b>, tap <b>On the P31 team? Create an account</b>, and use the email P31 set up for you.',
-    'Confirm the email the site sends you, then sign in at <b>thep31collective.org/portal</b>.',
+    'Your password is in your <b>setup email</b> from Melanie JC (P31). Keep it to yourself and don’t forward that email.',
+    'Go to <b>thep31collective.org/portal</b>, enter <b>marketing@p31market.com</b> and your password, and press <b>Sign in</b>.',
     'Open <b>Strategist dashboard</b> (it is also on your Today page). Bookmark it: it lives at thep31collective.org/studio.',
-    'Forgot your password? Use <b>Forgot password</b> on the sign-in page, or ask the P31 team to send you a reset link.',
+    'Forgot the password, or it stopped working? Ask Melanie JC or another P31 admin for a new one, or use '
+    '<b>Forgot password</b> on the sign-in page (the reset link goes to the marketing@p31market.com inbox).',
 ])
-story += [Spacer(1, 6), note('<b>Your dashboard has four pages:</b> Overview, Calendar, Create post and For Nova. '
-                             'It covers the Marketplace Instagram (@proverbs31market), the Collective Instagram (@the.p31collective) and the Marketplace TikTok.', 'plum')]
+story += [Spacer(1, 6), note('<b>Your dashboard has four pages:</b> Overview, Calendar, Create post and AI batches. '
+                             'It covers the Marketplace Instagram (@proverbs31market), the Collective Instagram (@the.p31collective) and the Marketplace TikTok.', 'plum'),
+          note('<b>Who manages this login.</b> P31’s admins approve team members and run every team login in Systems → Team &amp; dashboards. '
+               'When someone leaves the role, an admin sets a new password and every device signed in with the old one is signed out. '
+               'An admin can also <b>pause</b> the login; then the portal says your team access is paused until it is resumed.')]
 
 story += [part('2 · Create post', 'Upload approved content and schedule it',
                'Use this for content that is already approved and edited. Everything you schedule goes out from P31’s own accounts.')]
@@ -116,8 +121,9 @@ story += [Spacer(1, 4), table([
 story += [part('3 · Calendar', 'Everything scheduled and recently posted',
                'Grouped by day, with each post’s accounts, time and status.')]
 story += bullets([
+    '<b>Posts that didn’t go out</b> show in a box at the top of the Calendar. Press <b>Try again</b> to resend one, or <b>Edit</b> to fix it first.',
     '<b>Edit</b> a scheduled post to change its media, caption, accounts or time. <b>Duplicate</b> reuses it for another day.',
-    '<b>Post now</b> sends a scheduled post immediately. <b>Try again</b> resends a post that failed.',
+    '<b>Post now</b> sends a scheduled post immediately. <b>Try again</b> also works from the Recent tab.',
     '<b>Delete</b> removes a post that hasn’t gone out yet. Posts that also go to Facebook belong to the P31 team, so they can’t be changed from your login.',
 ])
 
@@ -130,34 +136,33 @@ story += [table([
     ['Best times', 'The days and hours that have done best. Tap one to start a post at that time.'],
 ], [1.6 * inch, 5.3 * inch]), Spacer(1, 4)]
 
-story += [part('5 · For Nova', 'AI-drafted batches, approved by Nova',
-               'The autopilot drafts posts in P31’s quote-card template looks, with captions and good times, for the stretch the posting schedule asks for.')]
-story += steps([
-    'Open <b>For Nova</b> and press <b>Draft a batch and email Nova</b>.',
-    'The page says how many posts were drafted and for which days. Nova gets the review link at <b>marketing@p31market.com</b>.',
-    'On that page Nova can change a caption or remove a post, then approve. Only then are the posts scheduled; you’ll see them on the Calendar.',
-])
-story += [Spacer(1, 4), note('One batch waits at a time. If the page says a batch is already waiting, Nova needs to approve or decline it first. '
-                             'A batch that isn’t approved within a week expires and nothing from it posts.')]
+story += [KeepTogether([part('5 · AI batches', 'Approve AI-drafted posts before they go out',
+               'The autopilot drafts posts in P31’s quote-card template looks, with captions and good times, for the stretch the posting schedule asks for. '
+               'Nothing from a batch posts until you approve it.')] + steps([
+    'Open <b>AI batches</b>. Batches waiting for approval are listed at the top.',
+    'No batch waiting? Press <b>Draft a batch</b>. The page says how many posts were drafted and for which days, and the review link is also emailed to marketing@p31market.com.',
+    'Press <b>Review and approve</b>. Change a caption or remove a post, then approve. The posts are scheduled and show on the Calendar.',
+]) + [Spacer(1, 4), note('One batch waits at a time: approve or decline it before drafting another. '
+                         'A batch that isn’t approved within a week expires and nothing from it posts.')])]
 
-story += [KeepTogether([part('6 · Good to know', 'What your login does and doesn’t include', '')] + bullets([
-    'Included: Instagram and TikTok for both brands, uploading, scheduling, editing your scheduled posts, performance and batches for Nova.',
+story += [part('6 · Good to know', 'What your login does and doesn’t include', 'The login belongs to the role, not to one person.')] + bullets([
+    'Included: Instagram and TikTok for both brands, the AI writing help, uploading, scheduling and posting now, the calendar, posts that didn’t go out, performance, and approving AI batches.',
     'Not included: direct messages, comments, Facebook, Systems and admin pages. Carla and the P31 team handle messages and comments.',
     'Post only content that has been approved. Anything you schedule publishes from P31’s own accounts.',
-    'Something not working, or an account says Reconnect? Tell the P31 team.',
-]))]
+    'Something not working, or an account says Reconnect? Tell Melanie JC or the P31 team.',
+])
 
 def on_page(c, doc):
     if doc.page == 1:
         return
     c.saveState()
     c.setFont('Helvetica', 7.5); c.setFillColor(DIM)
-    c.drawString(0.8 * inch, 0.45 * inch, 'P31 strategist dashboard guide · December 2026')
+    c.drawString(0.8 * inch, 0.45 * inch, 'P31 Social Media Strategist / Content Creator guide · December 2026')
     c.drawRightString(letter[0] - 0.8 * inch, 0.45 * inch, f'Page {doc.page}')
     c.restoreState()
 
 doc = BaseDocTemplate(OUT, pagesize=letter, leftMargin=0.8 * inch, rightMargin=0.8 * inch, topMargin=0.7 * inch, bottomMargin=0.75 * inch,
-                      title='P31 strategist dashboard guide', author='P31', pageCompression=1)
+                      title='P31 Social Media Strategist / Content Creator guide', author='P31', pageCompression=1)
 frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id='f', leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
 doc.addPageTemplates([PageTemplate(id='p', frames=[frame], onPage=on_page)])
 doc.build(story)

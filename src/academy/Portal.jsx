@@ -11,6 +11,7 @@ import mark from '../assets/academy/collective-mark.webp';
 import '../pages/Login.css';
 import './mentorship.css';
 import { JOIN_PATH } from '../lib/academy';
+import TeamAsk from './TeamAsk';
 
 const KIND_ICON = { student: GraduationCap, mentor: Presentation, studio: Clapperboard, systems: ShieldCheck, curator: Store, davinci: Film, gather: MessagesSquare };
 
@@ -184,6 +185,7 @@ const Portal = () => {
                   <p>This account isn’t connected to a dashboard yet.</p>
                   <p>Enrolling in a mentorship? You’ll get access after your enrollment link is completed. Questions: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
                   <a href={hrefFor('/mentorship')} className="k-btn k-btn--gold k-btn--block">Explore the mentorships</a>
+                  <TeamAsk />
                 </div>
               )}
               <button type="button" className="lg__forgot" onClick={signOut}><LogOut size={14} /> Sign out</button>

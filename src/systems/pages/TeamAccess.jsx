@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { KeyRound, Trash2, UserPlus, Copy, Check, ShieldCheck, User, Plus, Mail, Send, Search, LifeBuoy, Pause, Play } from 'lucide-react';
+import { KeyRound, Trash2, UserPlus, Copy, Check, ShieldCheck, User, Plus, Mail, Send, Search, LifeBuoy, Pause, Play, UserCheck, LogOut, X, Wand2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { TEAM, memberByEmail } from '../../lib/team';
 import { DASHBOARDS, DASH, siteOfEmail, suggestDashboards } from '../../lib/dashboards';
@@ -28,6 +28,14 @@ const accountWords = (r) => (!r.exists ? 'No account with this email yet.'
   : r.confirmed ? `Has an account, email confirmed${r.last_sign_in ? `, last signed in ${new Date(r.last_sign_in).toLocaleDateString()}` : ', never signed in'}.`
     : 'Has an account, but the email is not confirmed yet.');
 
+// A password an admin can give in the setup email: 14 characters, no look-alikes (0/O, 1/l/I).
+const makePassword = () => {
+  const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const n = new Uint32Array(14);
+  crypto.getRandomValues(n);
+  return Array.from(n, (x) => abc[x % abc.length]).join('');
+};
+
 const inviteText = (row) => {
   const names = (row.tools || []).map((t) => DASH[t]?.label).filter(Boolean);
   return `Hi ${(row.full_name || '').split(' ')[0] || 'there'}, your P31 login is ready.\n\n`
@@ -52,6 +60,9 @@ const TeamAccess = () => {
   const [v41, setV41] = useState(true);
   const [sending, setSending] = useState({}); // email -> { busy, ok, err } for the card buttons
   const [helper, setHelper] = useState({ email: '', site: 'collective', busy: false, result: null, ok: '', err: '' });
+  const [requests, setRequests] = useState([]); // v70: people who signed up and asked for team access
+  const [picks, setPicks] = useState({}); // request email -> dashboards chosen before Approve
+  const [hand, setHand] = useState(null); // the open "Password & hand over" panel: { email, password, name, busy, ok, err }
   const dirPhotos = useTeamPhotoByName(); // photos uploaded in Systems > Team directory
 
   const load = () => Promise.all([
@@ -59,7 +70,9 @@ const TeamAccess = () => {
     supabase.rpc('team_access_status'),
     supabase.from('system_operators').select('username, display_name, role').order('created_at'),
     supabase.from('site_admins').select('email, full_name, added_by, created_at').order('created_at'),
-  ]).then(([a, s, o, sa]) => {
+    supabase.from('team_requests').select('*').eq('status', 'pending').order('created_at'),
+  ]).then(([a, s, o, sa, rq]) => {
+    setRequests(rq.error ? [] : rq.data || []); // [] until storefront_v70 has run
     setSiteAdmins(sa.error ? [] : sa.data || []);
     if (a.error) setError(/relation|does not exist/i.test(a.error.message) ? 'Run storefront_v29_team_access.sql in Supabase first.' : a.error.message);
     const list = a.data || [];
@@ -88,10 +101,50 @@ const TeamAccess = () => {
       ? { tools: [], paused_tools: row.tools || [], paused_at: new Date().toISOString(), paused_by: who }
       : { tools: row.paused_tools || [], paused_tools: null, paused_at: null, paused_by: null };
     const { error: err } = await supabase.from('team_access').update(patch).eq('email', row.email);
-    if (err) setError(/paused_tools|column/i.test(err.message) ? 'Run storefront_v70_team_pause_and_approvals.sql in Supabase to pause logins here.' : err.message);
+    if (err) setError(/paused_tools|column/i.test(err.message) ? 'Run storefront_v70_team_logins.sql in Supabase to pause logins here.' : err.message);
     else setMsg(on ? `${row.email} is paused. Her dashboards come back when you press Resume.` : `${row.email} is active again.`);
     load();
   };
+  // Approvals (v70): someone signed up at /portal and asked to join the team.
+  const pickFor = (q) => picks[q.email] || suggestDashboards(q.role_title, q.email);
+  const approve = async (q) => {
+    const tools = pickFor(q);
+    if (!tools.length) return setError(`Pick at least one dashboard for ${q.email} first.`);
+    if (!window.confirm(`Approve ${q.full_name || q.email} as ${q.role_title || 'a team member'}? Her login opens: ${tools.map((t) => DASH[t]?.label).join(', ')}.`)) return;
+    setError(''); setMsg('');
+    await save({ email: q.email, full_name: q.full_name, role_title: q.role_title, tools, note: q.note });
+    await supabase.from('team_requests').delete().eq('email', q.email); // approved: she is in team_access now
+    setMsg(`${q.email} is on the team. Her dashboards open the next time she signs in.`);
+    load();
+  };
+  const decline = async (q) => {
+    if (!window.confirm(`Decline ${q.email}? She keeps her account but gets no dashboards. She can ask again later.`)) return;
+    const { data: who } = await supabase.auth.getUser();
+    const { error: err } = await supabase.from('team_requests').update({ status: 'declined', decided_at: new Date().toISOString(), decided_by: who?.user?.email || null }).eq('email', q.email);
+    if (err) setError(err.message);
+    load();
+  };
+
+  // Password & hand over (v70 + systems-admin): set the login's password, say who uses it now,
+  // and sign out whoever had it. For a shared role login like marketing@ when the person changes.
+  const openHand = (r) => setHand(hand?.email === r.email ? null : { email: r.email, password: '', name: r.full_name || '', busy: false, ok: '', err: '' });
+  const savePassword = async (e) => {
+    e.preventDefault();
+    if (!hand) return;
+    if (hand.password.length < 8) return setHand({ ...hand, err: 'Use at least 8 characters, or press Make one.' });
+    if (!window.confirm(`Set a new password for ${hand.email}${hand.name ? ` (used by ${hand.name})` : ''}? Anyone signed in with it now is signed out on every device.`)) return;
+    setHand({ ...hand, busy: true, err: '', ok: '' });
+    const r = await loginHelp({ action: 'teamPassword', email: hand.email, password: hand.password, name: hand.name.trim() });
+    if (r.error) return setHand((h) => ({ ...h, busy: false, err: r.error }));
+    setHand((h) => ({ ...h, busy: false, password: '', ok: `${r.created ? 'Login created' : 'Password changed'} at ${clock()}${r.signedOut ? ', and every old sign-in ended' : ''}. Give the new password to ${h.name || 'her'} in the setup email or in person.` }));
+    load();
+  };
+  const signOutAll = async (r) => {
+    if (!window.confirm(`Sign ${r.email} out on every device? The password stays the same.`)) return;
+    const res = await loginHelp({ action: 'teamSignOut', email: r.email });
+    if (res.error) setError(res.error); else setMsg(`${r.email} is signed out everywhere (it can take up to an hour on a device that is open right now).`);
+  };
+
   const remove = async (row) => {
     if (!window.confirm(`Remove ${row.email}? She keeps her account, just not these dashboards.`)) return;
     await supabase.from('team_access').delete().eq('email', row.email);
@@ -168,12 +221,14 @@ const TeamAccess = () => {
     const byName = new Map();
     const order = (r) => r.sort_order ?? (memberByEmail(r.email) ? TEAM.indexOf(memberByEmail(r.email)) * 10 + 10 : 500);
     [...rows].sort((a, b) => order(a) - order(b)).forEach((r) => {
-      const person = memberByEmail(r.email);
+      // A shared role login (like marketing@) is filed under whoever uses it now, set by Password & hand over.
+      const dir = memberByEmail(r.email);
+      const person = dir && (!r.full_name || r.full_name === dir.name) ? dir : null;
       const key = person?.name || r.full_name || r.email;
       if (!byName.has(key)) byName.set(key, { name: key, person, role: r.role_title || person?.role || '', photo: person?.photo || r.photo_key, logins: [] }); // the site's own list (src/lib/team.js) decides the photo
       byName.get(key).logins.push(r);
     });
-    TEAM.forEach((p) => { if (!byName.has(p.name)) byName.set(p.name, { name: p.name, person: p, role: p.role, photo: p.photo, logins: [] }); });
+    TEAM.forEach((p) => { if (!byName.has(p.name) && p.emails.some((e) => !rows.some((r) => r.email === e))) byName.set(p.name, { name: p.name, person: p, role: p.role, photo: p.photo, logins: [] }); });
     return [...byName.values()].sort((a, b) => (a.person ? TEAM.indexOf(a.person) : 99) - (b.person ? TEAM.indexOf(b.person) : 99));
   }, [rows]);
   const adminEmails = new Set((siteAdmins || []).map((a) => a.email));
@@ -184,12 +239,46 @@ const TeamAccess = () => {
       <header className="sys-page__head">
         <p className="sys-eyebrow">Team</p>
         <h1>Team &amp; dashboards</h1>
-        <p className="sys-muted">Each mailbox is its own login. Switch on the dashboards each login opens; access starts once that email is confirmed. Pause locks a login at once and Resume brings her dashboards back; the trash can removes the login. Site admins (Melanie JC and whoever she adds) open everything.</p>
+        <p className="sys-muted">Each mailbox is its own login. Switch on the dashboards each login opens; access starts once that email is confirmed. New team sign-ups wait below for your approval. Pause locks a login at once and Resume brings her dashboards back; Password &amp; hand over sets a new password and signs out whoever had it, for when someone leaves a shared login like marketing@; the trash can removes the login. Site admins (Melanie JC and whoever she adds) open everything.</p>
       </header>
 
       {error && <p className="sys-alert" role="alert">{error}</p>}
       {msg && <p className="sys-ok"><Check size={16} /> {msg}</p>}
       {!v41 && rows.length > 0 && <p className="sys-alert">Dashboards beyond Content Studio and DaVinci need storefront_v41_team_dashboards.sql. Run it in Supabase, then reload.</p>}
+
+      {requests.length > 0 && (
+        <section className="sys-card" data-tour="team-requests">
+          <h2><UserCheck size={18} /> Waiting for approval ({requests.length})</h2>
+          <p className="sys-muted">These people signed up at the portal and asked to join the team. Pick the dashboards each one opens, then approve. Nothing opens until you do.</p>
+          <div className="tm-logins">
+            {requests.map((q) => (
+              <div key={q.email} className="tm-login">
+                <div className="tm-login__top">
+                  <strong>{q.full_name || q.email}</strong>
+                  {q.full_name && <span className="sys-muted">{q.email}</span>}
+                  <span className="tm-login__state">{q.role_title}{q.created_at ? ` · asked ${new Date(q.created_at).toLocaleDateString()}` : ''}</span>
+                  <span className="tm-login__actions">
+                    <button type="button" className="sys-btn sys-btn--gold sys-btn--sm" onClick={() => approve(q)}><Check size={14} /> Approve</button>
+                    <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" onClick={() => decline(q)}><X size={14} /> Decline</button>
+                  </span>
+                </div>
+                {q.note && <p className="sys-muted" style={{ margin: '4px 0', fontSize: '0.82rem' }}>“{q.note}”</p>}
+                <div className="sys-chips tm-chips" role="group" aria-label={`Dashboards for ${q.email}`}>
+                  {DASHBOARDS.map((d) => {
+                    const on = pickFor(q).includes(d.id);
+                    return (
+                      <button key={d.id} type="button" className={`sys-chip ${on ? 'is-on' : ''}`} aria-pressed={on} title={d.blurb}
+                        onClick={() => { const cur = pickFor(q); setPicks({ ...picks, [q.email]: on ? cur.filter((x) => x !== d.id) : [...cur, d.id] }); }}>
+                        <d.Icon size={13} /> {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="sys-card" data-tour="team-login-help">
         <h2><LifeBuoy size={18} /> Help someone sign in</h2>
@@ -221,7 +310,7 @@ const TeamAccess = () => {
         <div className="tm-people">
           {people.map((p) => {
             const photo = dirPhotos[p.name] || (p.photo && HEADSHOTS[p.photo]) || PHOTO_BY_NAME[p.name];
-            const missing = (p.person?.emails || []).filter((e) => !p.logins.some((r) => r.email === e));
+            const missing = (p.person?.emails || []).filter((e) => !rows.some((r) => r.email === e));
             return (
               <article key={p.name} className="tm-person">
                 <span className="tm-person__photo">{photo ? <img src={photo} alt={p.name} /> : <User size={28} />}</span>
@@ -247,6 +336,7 @@ const TeamAccess = () => {
                             <span className="tm-login__actions">
                               {st && !st.confirmed && <button type="button" className="sys-btn sys-btn--gold sys-btn--sm" disabled={sendState.busy} onClick={() => sendFor(r, 'sendInvite')}><Send size={14} /> {st.has_account ? 'Resend invite' : 'Send invite'}</button>}
                               {st?.has_account && <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" disabled={sendState.busy} onClick={() => sendFor(r, 'sendReset')}><KeyRound size={14} /> Send password reset</button>}
+                              {!admin && <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" aria-expanded={hand?.email === r.email} onClick={() => openHand(r)}><KeyRound size={14} /> Password &amp; hand over</button>}
                               {!admin && <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" onClick={() => pause(r, !paused)}>{paused ? <><Play size={14} /> Resume</> : <><Pause size={14} /> Pause</>}</button>}
                               <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" onClick={() => copy(r)}>{copied === r.email ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Sign-up steps</>}</button>
                               <button type="button" className="sys-icon-btn" onClick={() => remove(r)} aria-label={`Remove ${r.email}`}><Trash2 size={15} /></button>
@@ -256,6 +346,22 @@ const TeamAccess = () => {
                             <p className={sendState.err ? 'sys-alert' : 'sys-muted'} role={sendState.err ? 'alert' : 'status'} style={{ margin: '4px 0', fontSize: '0.82rem' }}>
                               {sendState.busy ? 'Sending…' : sendState.err || <><Check size={13} /> {sendState.ok}</>}
                             </p>
+                          )}
+                          {hand?.email === r.email && (
+                            <form className="sys-form" onSubmit={savePassword} style={{ margin: '6px 0 8px', padding: 10, border: '1px solid var(--sys-line, #E3D0EA)', borderRadius: 10 }}>
+                              <p className="sys-muted" style={{ margin: '0 0 6px', fontSize: '0.82rem' }}>For a new person on this login, or when someone leaves it. Saving signs out every device that is signed in with it now. Give the password in the setup email, by phone or in person; P31 never sends it for you.</p>
+                              <div className="sys-row">
+                                <label className="sys-field sys-grow"><span>Who uses this login now</span><input value={hand.name} onChange={(e) => setHand({ ...hand, name: e.target.value })} placeholder="Full name" /></label>
+                                <label className="sys-field sys-grow"><span>New password (8+ characters)</span><input type="text" autoComplete="new-password" spellCheck={false} value={hand.password} onChange={(e) => setHand({ ...hand, password: e.target.value, err: '' })} /></label>
+                                <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" style={{ alignSelf: 'end' }} onClick={() => setHand({ ...hand, password: makePassword(), err: '' })}><Wand2 size={14} /> Make one</button>
+                              </div>
+                              <div className="sys-row sys-row--center" style={{ gap: 8, flexWrap: 'wrap' }}>
+                                <button className="sys-btn sys-btn--gold sys-btn--sm" disabled={hand.busy}><KeyRound size={14} /> {hand.busy ? 'Saving…' : 'Save and sign out everywhere'}</button>
+                                {st?.has_account && <button type="button" className="sys-btn sys-btn--ghost sys-btn--sm" onClick={() => signOutAll(r)}><LogOut size={14} /> Just sign out everywhere</button>}
+                              </div>
+                              {hand.err && <p className="sys-alert" role="alert" style={{ marginTop: 6 }}>{hand.err}</p>}
+                              {hand.ok && <p className="sys-ok" role="status" style={{ marginTop: 6 }}><Check size={14} /> {hand.ok}</p>}
+                            </form>
                           )}
                           {admin ? <p className="sys-muted" style={{ margin: 0, fontSize: '0.82rem' }}>Every dashboard, as a site admin.</p> : paused ? (
                             <p className="sys-muted" style={{ margin: 0, fontSize: '0.82rem' }}>Locked. Resume brings back: {(r.paused_tools || []).map((t) => DASH[t]?.label).filter(Boolean).join(', ') || 'no dashboards'}.</p>

@@ -178,8 +178,19 @@ export async function healthCards() {
 
 /** Everything Systems reports on Today: market, then collective (minus the Studio inboxes, which the Studio section shows), then health. */
 export async function systemsCards() {
-  const [m, c, h] = await Promise.all([marketCards({ dms: false }), collectiveCards(), healthCards()]);
-  return [...m, ...c.filter((x) => x.key === 'applications'), ...h];
+  const [m, c, h, t] = await Promise.all([marketCards({ dms: false }), collectiveCards(), healthCards(), teamRequestCards()]);
+  return [...t, ...m, ...c.filter((x) => x.key === 'applications'), ...h];
+}
+
+/** Admins (v70): people who signed up at /portal and asked to join the team. Shown only while some wait. */
+async function teamRequestCards() {
+  const { data, count, error } = await supabase.from('team_requests').select('email, full_name, role_title, created_at', { count: 'exact' })
+    .eq('status', 'pending').order('created_at', { ascending: false }).limit(4);
+  if (error || !(count ?? (data || []).length)) return [];
+  return [{
+    key: 'team-requests', site: 'both', Icon: UserPlus, title: 'Team access to approve', count: count ?? data.length, to: '/systems/team', cta: 'Approve or decline', empty: 'Nobody is waiting.',
+    items: data.map((x) => ({ key: x.email, title: x.full_name || x.email, sub: `${x.role_title || 'Team'} · ${ago(x.created_at)}` })),
+  }];
 }
 
 /** A team member's Systems cards: only the ones her dashboards open (pages = her Systems paths; the DMs open in the Studio). */
